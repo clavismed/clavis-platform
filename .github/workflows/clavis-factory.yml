@@ -8,11 +8,11 @@ on:
       mcqs_per_run:
         description: 'MCQs to process this run (batches of 5)'
         required: false
-        default: '40'
+        default: '30'
       pearls_per_run:
         description: 'Notes/Pearls to process this run (batches of 5)'
         required: false
-        default: '5'
+        default: '3'
 
 concurrency:
   group: clavis-content-factory
