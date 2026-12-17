@@ -1,7 +1,9 @@
 import os, re, sys, json, gzip, time, random, requests
 
-# Force instant live output in GitHub Actions logs (never looks stuck!)
 sys.stdout.reconfigure(line_buffering=True)
+
+START_TIME = time.time()
+MAX_RUN_SECONDS = int(os.environ.get("MAX_RUN_SECONDS", "660"))  # Graceful stop at 11m inside 15m job
 
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip()
 TURSO_DB_URL = os.environ["TURSO_DATABASE_URL"].strip()
@@ -9,21 +11,25 @@ TURSO_AUTH_TOKEN = os.environ["TURSO_AUTH_TOKEN"].strip()
 HTTP_URL = TURSO_DB_URL.replace("libsql://", "https://").rstrip("/") + "/v2/pipeline"
 TURSO_HEADERS = {"Authorization": f"Bearer {TURSO_AUTH_TOKEN}", "Content-Type": "application/json"}
 
-MCQS_PER_RUN = int(os.environ.get("MCQS_PER_RUN", "40"))
-PEARLS_PER_RUN = int(os.environ.get("PEARLS_PER_RUN", "5"))
-MCQ_BATCH_SIZE = 5
-PEARL_BATCH_SIZE = 5
+MCQS_PER_RUN = int(os.environ.get("MCQS_PER_RUN", "30"))
+PEARLS_PER_RUN = int(os.environ.get("PEARLS_PER_RUN", "3"))
+MCQ_BATCH_SIZE = 3
+PEARL_BATCH_SIZE = 3
 
-# Free-tier model pool (cross-model author + blind-judge diversity)
+# Confirmed fast free-tier models first; slow/fallback last
 MODEL_POOL = [
+    ("gemini-3.8-flash", 12.5),
+    ("gemini-3.6-flash", 12.5),
+    ("gemini-3.5-flash-lite", 4.5),
     ("gemini-4-hydrogen", 13.0),
-    ("gemini-3.8-flash", 13.0),
-    ("gemini-3.6-flash", 13.0),
-    ("gemini-3.5-flash-lite", 5.0),
 ]
 
 EXHAUSTED_MODELS = set()
+MODEL_FAILS = {}
 LAST_CALL_TS = {}
+
+def time_budget_exceeded():
+    return (time.time() - START_TIME) >= MAX_RUN_SECONDS
 
 def to_arg(v):
     if v is None: return {"type": "null"}
@@ -68,6 +74,13 @@ def parse_json_loose(text):
     t = re.sub(r"\s*```$", "", t)
     return json.loads(t)
 
+def record_model_fail(model, reason):
+    MODEL_FAILS[model] = MODEL_FAILS.get(model, 0) + 1
+    print(f"  [MODEL WARN] {model} ({MODEL_FAILS[model]}/2): {reason}")
+    if MODEL_FAILS[model] >= 2:
+        print(f"  [RETIRED] {model} retired for remainder of this run.")
+        EXHAUSTED_MODELS.add(model)
+
 def get_ordered_models(avoid_model=None):
     avail = [(m, gap) for m, gap in MODEL_POOL if m not in EXHAUSTED_MODELS]
     if avoid_model and len(avail) > 1:
@@ -81,13 +94,20 @@ def call_gemini_json(prompt, temp=0.25, avoid_model=None):
 
     last_err = "No models available"
     for model, min_gap in candidates:
+        if time_budget_exceeded():
+            raise RuntimeError("TIME_BUDGET_REACHED")
+
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         body = {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": temp, "responseMimeType": "application/json"}
+            "generationConfig": {
+                "temperature": temp,
+                "maxOutputTokens": 8192,
+                "responseMimeType": "application/json"
+            }
         }
+
         for attempt in range(2):
-            # Smart RPM pacing: only sleep if the previous call to THIS model was too recent
             elapsed = time.time() - LAST_CALL_TS.get(model, 0)
             if elapsed < min_gap:
                 time.sleep(min_gap - elapsed)
@@ -98,36 +118,37 @@ def call_gemini_json(prompt, temp=0.25, avoid_model=None):
                     url,
                     headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"},
                     json=body,
-                    timeout=110
+                    timeout=65
                 )
             except Exception as net_err:
-                last_err = f"{model} network error: {net_err}"
-                time.sleep(3)
-                continue
+                last_err = f"{model} timeout/net: {net_err}"
+                record_model_fail(model, str(net_err)[:100])
+                break
 
             if r.status_code == 200:
                 data = r.json()
                 cands = data.get("candidates") or []
                 if not cands:
                     last_err = f"{model}: empty candidates"
+                    record_model_fail(model, "empty candidates")
                     break
                 txt = cands[0].get("content", {}).get("parts", [{}])[0].get("text", "")
                 try:
                     return parse_json_loose(txt), model
                 except Exception as pe:
                     last_err = f"{model} JSON parse error: {pe}"
+                    record_model_fail(model, f"JSON parse error: {str(pe)[:80]}")
                     break
 
             elif r.status_code == 429:
                 err_body = (r.text or "").lower()
-                # Daily quota hit: fail fast and retire this model for the rest of the run
                 if "perday" in err_body or "daily" in err_body or attempt == 1:
-                    print(f"  [QUOTA] {model} hit 429 limit -> switching to next model immediately.")
+                    print(f"  [QUOTA 429] {model} hit limit -> switching to next model.")
                     EXHAUSTED_MODELS.add(model)
                     last_err = f"{model} 429 exhausted"
                     break
-                wait_s = 16 + random.uniform(1, 3)
-                print(f"  [RPM 429] {model} pausing {wait_s:.1f}s once before retry...")
+                wait_s = 15 + random.uniform(1, 3)
+                print(f"  [RPM 429] {model} pausing {wait_s:.1f}s once...")
                 time.sleep(wait_s)
                 last_err = f"{model} 429 rpm"
 
@@ -136,9 +157,11 @@ def call_gemini_json(prompt, temp=0.25, avoid_model=None):
                 EXHAUSTED_MODELS.add(model)
                 last_err = f"{model} HTTP {r.status_code}"
                 break
+
             else:
-                last_err = f"{model} HTTP {r.status_code}"
-                time.sleep(4)
+                last_err = f"{model} HTTP {r.status_code}: {r.text[:100]}"
+                record_model_fail(model, f"HTTP {r.status_code}")
+                break
 
     if len(EXHAUSTED_MODELS) >= len(MODEL_POOL):
         raise RuntimeError("ALL_MODELS_EXHAUSTED_429")
@@ -182,8 +205,11 @@ def sanitize_big3_refs(refs_dict, snippets):
         clean["Guidelines"] = "Verified Surgical Consensus / Standard Guidelines"
     return clean
 
+def make_unique_qid(queue_key):
+    # Zero truncation: guaranteed unique for all systems and indices
+    return f"CLV-{queue_key.replace('MCQ_', '').replace('_', '-')}"
+
 def process_mcq_batch(batch_items):
-    # STEP 1: AUTHOR 5 CLEAN-ROOM MCQS IN ONE API CALL
     blocks = []
     for idx, it in enumerate(batch_items, 1):
         blocks.append(
@@ -199,14 +225,14 @@ def process_mcq_batch(batch_items):
 {chr(10).join(blocks)}
 
 STRICT RULES FOR EVERY ITEM:
-1. Write a rich clinical vignette (50-110 words) testing surgical management, staging, or high-yield classification. NEVER write "All of the following are true EXCEPT" stems.
+1. Write a rich clinical vignette (50-105 words) testing surgical management, staging, or high-yield classification. NEVER write "All of the following are true EXCEPT" stems.
 2. Engineer 4 plausible options (keys A, B, C, D) where every distractor is right in a slightly different clinical scenario.
 3. Use plain text ONLY (no markdown asterisks) in stem, options, pivot_clue, verdict_1line, and distractor_flips.
 4. Use crisp Markdown tables/bullets and inline tags ([PYQ], [HIGH-REPEAT], [TRAP]) in visual_aid_md and also_tested. Include COMPLETE exam criteria in visual_aid_md.
 5. In big3_refs, ONLY cite books and page numbers explicitly shown in that item's VERIFIED EXCERPTS (or "Guidelines"). Never invent page numbers.
 6. Never use em dashes.
 
-Return ONLY a valid JSON array of {len(batch_items)} objects, each with these exact keys:
+Return ONLY a valid JSON array of {len(batch_items)} objects with these exact keys:
 [
   {{
     "queue_key": "exact queue_key from input",
@@ -239,7 +265,7 @@ Return ONLY a valid JSON array of {len(batch_items)} objects, each with these ex
         if qk not in item_map:
             continue
         it = item_map[qk]
-        qid = f"CLV-AUTO-{qk.replace('MCQ_', '').replace('_', '-')}"[:38]
+        qid = make_unique_qid(qk)
 
         stem = str(d.get("stem", "")).strip()
         opts = d.get("options", [])
@@ -273,7 +299,11 @@ Return ONLY a valid JSON array of {len(batch_items)} objects, each with these ex
         else:
             gate1_passed.append((it, d, qid))
 
-    # STEP 2: BLIND-SOLVER JUDGE FOR ALL PASSED ITEMS IN ONE CROSS-MODEL CALL
+    # Save Gate 1 quarantines immediately even if Judge hits quota
+    if db_stmts:
+        turso_exec(db_stmts)
+        db_stmts = []
+
     if gate1_passed:
         judge_blocks = []
         for idx, (it, d, _) in enumerate(gate1_passed, 1):
@@ -354,8 +384,8 @@ For EACH case, return ONLY a JSON array of objects:
                 quar_cnt += 1
                 print(f"  [QUARANTINED G2] {qk}: {reason[:120]}")
 
-    if db_stmts:
-        turso_exec(db_stmts)
+        if db_stmts:
+            turso_exec(db_stmts)
     return pub_cnt, quar_cnt
 
 def process_pearl_batch(batch_items):
@@ -382,7 +412,7 @@ Return ONLY a valid JSON array of {len(batch_items)} objects:
     "queue_key": "exact queue_key",
     "title": "Concise title (max 85 chars)",
     "pearl_type": "COMPARISON_TABLE | FLOWCHART | PEARL",
-    "summary_md": "Full formatted markdown note (200-400 words)",
+    "summary_md": "Full formatted markdown note (200-380 words)",
     "big3_citations": {{"Bailey_28th": "...", "Guidelines": "..."}}
   }}
 ]"""
@@ -400,7 +430,7 @@ Return ONLY a valid JSON array of {len(batch_items)} objects:
         if qk not in item_map:
             continue
         it = item_map[qk]
-        pid = f"pearl_auto_{qk.lower()}"[:42]
+        pid = f"pearl_auto_{qk.lower()}"
         summary = str(d.get("summary_md", "")).strip()
         title = str(d.get("title", "")).strip()
         if len(summary.split()) < 60 or not title:
@@ -431,43 +461,52 @@ Return ONLY a valid JSON array of {len(batch_items)} objects:
 def main():
     ensure_factory_table()
     done_keys = get_done_keys()
-    print(f"[CLAVIS FACTORY v2 - 5X BATCH ENGINE] Already processed: {len(done_keys)} items.")
+    print(f"[CLAVIS FACTORY v2.1] Already processed: {len(done_keys)} items.")
 
     with gzip.open("factory/queue_mcqs.json.gz", "rt", encoding="utf-8") as f:
         mcq_q = json.load(f)
     with gzip.open("factory/queue_pearls.json.gz", "rt", encoding="utf-8") as f:
         pearl_q = json.load(f)
 
-    pending_mcqs = [x for x in mcq_q if x["queue_key"] not in done_keys][:MCQS_PER_RUN]
     pending_pearls = [x for x in pearl_q if x["queue_key"] not in done_keys][:PEARLS_PER_RUN]
-    print(f"[QUEUE] Processing {len(pending_mcqs)} MCQs (batches of {MCQ_BATCH_SIZE}) + {len(pending_pearls)} Notes.")
+    pending_mcqs = [x for x in mcq_q if x["queue_key"] not in done_keys][:MCQS_PER_RUN]
+    print(f"[QUEUE] Processing {len(pending_pearls)} Notes FIRST, then {len(pending_mcqs)} MCQs (batches of {MCQ_BATCH_SIZE}).")
 
-    tot_pub_m, tot_quar_m, tot_pub_p = 0, 0, 0
+    tot_pub_p, tot_pub_m, tot_quar_m = 0, 0, 0
 
-    for i in range(0, len(pending_mcqs), MCQ_BATCH_SIZE):
-        chunk = pending_mcqs[i:i + MCQ_BATCH_SIZE]
-        print(f"\n[MCQ BATCH {i//MCQ_BATCH_SIZE + 1}] Processing {len(chunk)} items...")
+    # 1. Process Notes first so Notes grow every single run
+    for i in range(0, len(pending_pearls), PEARL_BATCH_SIZE):
+        if time_budget_exceeded():
+            print("[TIME GUARD] Reached 11m soft cap. Stopping cleanly.")
+            break
+        chunk = pending_pearls[i:i + PEARL_BATCH_SIZE]
+        print(f"\n[NOTE BATCH {i//PEARL_BATCH_SIZE + 1}] Processing {len(chunk)} notes...")
         try:
-            p_c, q_c = process_mcq_batch(chunk)
-            tot_pub_m += p_c
-            tot_quar_m += q_c
+            tot_pub_p += process_pearl_batch(chunk)
         except Exception as e:
-            print(f"  [BATCH STOP] {str(e)[:180]}")
-            if "ALL_MODELS_EXHAUSTED_429" in str(e):
-                print("All free-tier models reached daily quota. Exiting fast to save GitHub Actions minutes.")
+            print(f"  [NOTE STOP] {str(e)[:180]}")
+            if "ALL_MODELS_EXHAUSTED_429" in str(e) or "TIME_BUDGET_REACHED" in str(e):
                 break
 
-    if len(EXHAUSTED_MODELS) < len(MODEL_POOL):
-        for i in range(0, len(pending_pearls), PEARL_BATCH_SIZE):
-            chunk = pending_pearls[i:i + PEARL_BATCH_SIZE]
-            print(f"\n[NOTE BATCH {i//PEARL_BATCH_SIZE + 1}] Processing {len(chunk)} notes...")
+    # 2. Process MCQs in crisp batches of 3
+    if len(EXHAUSTED_MODELS) < len(MODEL_POOL) and not time_budget_exceeded():
+        for i in range(0, len(pending_mcqs), MCQ_BATCH_SIZE):
+            if time_budget_exceeded():
+                print("[TIME GUARD] Reached 11m soft cap. Exiting cleanly so next run resumes.")
+                break
+            chunk = pending_mcqs[i:i + MCQ_BATCH_SIZE]
+            print(f"\n[MCQ BATCH {i//MCQ_BATCH_SIZE + 1}] Processing {len(chunk)} items...")
             try:
-                tot_pub_p += process_pearl_batch(chunk)
+                p_c, q_c = process_mcq_batch(chunk)
+                tot_pub_m += p_c
+                tot_quar_m += q_c
             except Exception as e:
-                print(f"  [NOTE STOP] {str(e)[:180]}")
-                break
+                print(f"  [BATCH STOP] {str(e)[:180]}")
+                if "ALL_MODELS_EXHAUSTED_429" in str(e) or "TIME_BUDGET_REACHED" in str(e):
+                    break
 
-    print(f"\n[RUN COMPLETE] Published MCQs: {tot_pub_m} | Quarantined: {tot_quar_m} | Published Notes: {tot_pub_p}")
+    elapsed_min = (time.time() - START_TIME) / 60.0
+    print(f"\n[RUN COMPLETE in {elapsed_min:.1f}m] Published Notes: {tot_pub_p} | Published MCQs: {tot_pub_m} | Quarantined: {tot_quar_m}")
 
 if __name__ == "__main__":
     main()
