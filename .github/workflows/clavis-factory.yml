@@ -2,17 +2,17 @@ name: Clavis Automated Content Factory
 
 on:
   schedule:
-    - cron: '0 */2 * * *'
+    - cron: '0 * * * *'
   workflow_dispatch:
     inputs:
       mcqs_per_run:
-        description: 'MCQs to process this run (batches of 5)'
+        description: 'MCQs to process this run (batches of 4)'
         required: false
-        default: '30'
+        default: '32'
       pearls_per_run:
-        description: 'Notes/Pearls to process this run (batches of 5)'
+        description: 'Verified Notes/Pearls to process this run'
         required: false
-        default: '3'
+        default: '4'
 
 concurrency:
   group: clavis-content-factory
@@ -34,12 +34,12 @@ jobs:
       - name: Install Requests
         run: pip install --quiet requests
 
-      - name: Run 5x Verified Content Factory
+      - name: Run 3-Gate Parallel Content Factory (v2.2)
         env:
           PYTHONUNBUFFERED: '1'
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-          MCQS_PER_RUN: ${{ github.event.inputs.mcqs_per_run || '40' }}
-          PEARLS_PER_RUN: ${{ github.event.inputs.pearls_per_run || '5' }}
+          MCQS_PER_RUN: ${{ github.event.inputs.mcqs_per_run || '32' }}
+          PEARLS_PER_RUN: ${{ github.event.inputs.pearls_per_run || '4' }}
         run: python -u factory/run_factory.py
