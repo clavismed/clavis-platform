@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       mcqs_per_run:
-        description: 'MCQs to process this run'
+        description: 'MCQs to process this run (batches of 5)'
         required: false
-        default: '10'
+        default: '40'
       pearls_per_run:
-        description: 'Notes/Pearls to process this run'
+        description: 'Notes/Pearls to process this run (batches of 5)'
         required: false
-        default: '2'
+        default: '5'
 
 concurrency:
   group: clavis-content-factory
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   build-and-verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - name: Checkout Private Repo
         uses: actions/checkout@v4
@@ -34,11 +34,12 @@ jobs:
       - name: Install Requests
         run: pip install --quiet requests
 
-      - name: Run 3-Stage Verified Content Factory
+      - name: Run 5x Verified Content Factory
         env:
+          PYTHONUNBUFFERED: '1'
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-          MCQS_PER_RUN: ${{ github.event.inputs.mcqs_per_run || '10' }}
-          PEARLS_PER_RUN: ${{ github.event.inputs.pearls_per_run || '2' }}
-        run: python factory/run_factory.py
+          MCQS_PER_RUN: ${{ github.event.inputs.mcqs_per_run || '40' }}
+          PEARLS_PER_RUN: ${{ github.event.inputs.pearls_per_run || '5' }}
+        run: python -u factory/run_factory.py
