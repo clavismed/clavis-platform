@@ -438,7 +438,7 @@ export async function onRequest(context) {
         if (tier !== "ALL") { conds.push("yield_tier = ?"); args.push(tier); }
         args.push(limit);
         const [qRows] = await tursoPipeline(env, [{
-          sql: `SELECT id, exam_family, specialty_group, system_slug, subtopic, pool_type, yield_tier, source_origin, pyq_tag, difficulty, stem, options_json, image_url, image_license, image_attribution, guideline_version FROM questions WHERE ${conds.join(" AND ")} ORDER BY id LIMIT ?`,
+          sql: `SELECT id, exam_family, specialty_group, system_slug, subtopic, pool_type, yield_tier, source_origin, pyq_tag, difficulty, stem, options_json, image_url, image_license, image_attribution, guideline_version FROM questions WHERE ${conds.join(" AND ")} ORDER BY RANDOM() LIMIT ?`,
           args
         }]);
         rows = qRows;
