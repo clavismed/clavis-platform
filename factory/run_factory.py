@@ -1,9 +1,10 @@
-import os, re, sys, json, gzip, time, random, requests
+import os, re, sys, json, gzip, time, random, threading, requests
+from concurrent.futures import ThreadPoolExecutor
 
 sys.stdout.reconfigure(line_buffering=True)
 
 START_TIME = time.time()
-MAX_RUN_SECONDS = int(os.environ.get("MAX_RUN_SECONDS", "660"))  # Graceful stop at 11m inside 15m job
+MAX_RUN_SECONDS = int(os.environ.get("MAX_RUN_SECONDS", "660"))  # 11m graceful cap inside 15m job
 
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip()
 TURSO_DB_URL = os.environ["TURSO_DATABASE_URL"].strip()
@@ -11,12 +12,12 @@ TURSO_AUTH_TOKEN = os.environ["TURSO_AUTH_TOKEN"].strip()
 HTTP_URL = TURSO_DB_URL.replace("libsql://", "https://").rstrip("/") + "/v2/pipeline"
 TURSO_HEADERS = {"Authorization": f"Bearer {TURSO_AUTH_TOKEN}", "Content-Type": "application/json"}
 
-MCQS_PER_RUN = int(os.environ.get("MCQS_PER_RUN", "30"))
-PEARLS_PER_RUN = int(os.environ.get("PEARLS_PER_RUN", "3"))
-MCQ_BATCH_SIZE = 3
-PEARL_BATCH_SIZE = 3
+MCQS_PER_RUN = int(os.environ.get("MCQS_PER_RUN", "32"))
+PEARLS_PER_RUN = int(os.environ.get("PEARLS_PER_RUN", "4"))
+MCQ_BATCH_SIZE = 4
+PEARL_BATCH_SIZE = 4
 
-# Confirmed fast free-tier models first; slow/fallback last
+# Confirmed fast free-tier models first; independent RPM buckets allow parallel Gate 2 + Gate 3
 MODEL_POOL = [
     ("gemini-3.8-flash", 12.5),
     ("gemini-3.6-flash", 12.5),
@@ -24,12 +25,30 @@ MODEL_POOL = [
     ("gemini-4-hydrogen", 13.0),
 ]
 
+STATE_LOCK = threading.Lock()
+MODEL_LOCKS = {m: threading.Lock() for m, _ in MODEL_POOL}
 EXHAUSTED_MODELS = set()
 MODEL_FAILS = {}
 LAST_CALL_TS = {}
 
+LINK_STOP = {
+    "with","from","that","this","have","been","were","into","over","most","more","less","than",
+    "only","also","when","what","which","after","before","acute","chronic","surgery","surgical",
+    "patient","management","diagnosis","syndrome","disease","treatment","grade","stage","type",
+    "class","table","rules","core","clinical","high","yield","notes","pearls","injury","trauma"
+}
+
 def time_budget_exceeded():
     return (time.time() - START_TIME) >= MAX_RUN_SECONDS
+
+def clean_no_emdash(obj):
+    if isinstance(obj, str):
+        return obj.replace("\u2014", " - ").replace("\u2013", "-")
+    if isinstance(obj, list):
+        return [clean_no_emdash(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: clean_no_emdash(v) for k, v in obj.items()}
+    return obj
 
 def to_arg(v):
     if v is None: return {"type": "null"}
@@ -63,10 +82,31 @@ def ensure_factory_table():
         )""", []
     )])
 
-def get_done_keys():
-    res = turso_exec([("SELECT queue_key FROM factory_log", [])])
-    rows = res[0]["response"]["result"].get("rows", [])
-    return {row[0]["value"] for row in rows}
+def load_turso_state():
+    res = turso_exec([
+        ("SELECT queue_key FROM factory_log", []),
+        ("SELECT id, system_slug, title FROM pearls_notes", [])
+    ])
+    done_keys = {row[0]["value"] for row in res[0]["response"]["result"].get("rows", [])}
+    pearls_catalog = [
+        {"id": row[0]["value"], "system_slug": row[1]["value"], "title": row[2]["value"]}
+        for row in res[1]["response"]["result"].get("rows", [])
+    ]
+    return done_keys, pearls_catalog
+
+def find_best_pearl_id(system_slug, subtopic, stem, pearls_catalog):
+    q_words = {w for w in re.findall(r"[a-z]{4,}", f"{subtopic} {stem}".lower()) if w not in LINK_STOP}
+    if not q_words:
+        return None
+    best_id, best_score = None, 0
+    for p in pearls_catalog:
+        if p["system_slug"] != system_slug:
+            continue
+        p_words = {w for w in re.findall(r"[a-z]{4,}", p["title"].lower()) if w not in LINK_STOP}
+        score = len(q_words & p_words)
+        if score > best_score:
+            best_score, best_id = score, p["id"]
+    return best_id if best_score >= 2 else None
 
 def parse_json_loose(text):
     t = (text or "").strip()
@@ -75,20 +115,38 @@ def parse_json_loose(text):
     return json.loads(t)
 
 def record_model_fail(model, reason):
-    MODEL_FAILS[model] = MODEL_FAILS.get(model, 0) + 1
-    print(f"  [MODEL WARN] {model} ({MODEL_FAILS[model]}/2): {reason}")
-    if MODEL_FAILS[model] >= 2:
-        print(f"  [RETIRED] {model} retired for remainder of this run.")
-        EXHAUSTED_MODELS.add(model)
+    with STATE_LOCK:
+        MODEL_FAILS[model] = MODEL_FAILS.get(model, 0) + 1
+        cnt = MODEL_FAILS[model]
+        print(f"  [MODEL WARN] {model} ({cnt}/2): {reason}")
+        if cnt >= 2:
+            print(f"  [RETIRED] {model} retired for remainder of this run.")
+            EXHAUSTED_MODELS.add(model)
 
-def get_ordered_models(avoid_model=None):
-    avail = [(m, gap) for m, gap in MODEL_POOL if m not in EXHAUSTED_MODELS]
-    if avoid_model and len(avail) > 1:
-        avail = [x for x in avail if x[0] != avoid_model] + [x for x in avail if x[0] == avoid_model]
+def retire_model(model, msg):
+    with STATE_LOCK:
+        if model not in EXHAUSTED_MODELS:
+            print(msg)
+            EXHAUSTED_MODELS.add(model)
+
+def get_ordered_models(avoid_models=None, prefer_fast=False):
+    avoid = set(avoid_models or [])
+    with STATE_LOCK:
+        avail = [(m, gap) for m, gap in MODEL_POOL if m not in EXHAUSTED_MODELS]
+    if prefer_fast:
+        avail.sort(key=lambda x: x[1])
+    if avoid and len(avail) > 1:
+        preferred = [x for x in avail if x[0] not in avoid]
+        fallback = [x for x in avail if x[0] in avoid]
+        avail = preferred + fallback
     return avail
 
-def call_gemini_json(prompt, temp=0.25, avoid_model=None):
-    candidates = get_ordered_models(avoid_model=avoid_model)
+def all_models_exhausted():
+    with STATE_LOCK:
+        return len(EXHAUSTED_MODELS) >= len(MODEL_POOL)
+
+def call_gemini_json(prompt, temp=0.25, avoid_models=None, prefer_fast=False):
+    candidates = get_ordered_models(avoid_models=avoid_models, prefer_fast=prefer_fast)
     if not candidates:
         raise RuntimeError("ALL_MODELS_EXHAUSTED_429")
 
@@ -108,17 +166,21 @@ def call_gemini_json(prompt, temp=0.25, avoid_model=None):
         }
 
         for attempt in range(2):
-            elapsed = time.time() - LAST_CALL_TS.get(model, 0)
-            if elapsed < min_gap:
-                time.sleep(min_gap - elapsed)
+            with MODEL_LOCKS[model]:
+                with STATE_LOCK:
+                    if model in EXHAUSTED_MODELS:
+                        break
+                elapsed = time.time() - LAST_CALL_TS.get(model, 0)
+                if elapsed < min_gap:
+                    time.sleep(min_gap - elapsed)
+                LAST_CALL_TS[model] = time.time()
 
-            LAST_CALL_TS[model] = time.time()
             try:
                 r = requests.post(
                     url,
                     headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"},
                     json=body,
-                    timeout=65
+                    timeout=55
                 )
             except Exception as net_err:
                 last_err = f"{model} timeout/net: {net_err}"
@@ -134,7 +196,7 @@ def call_gemini_json(prompt, temp=0.25, avoid_model=None):
                     break
                 txt = cands[0].get("content", {}).get("parts", [{}])[0].get("text", "")
                 try:
-                    return parse_json_loose(txt), model
+                    return clean_no_emdash(parse_json_loose(txt)), model
                 except Exception as pe:
                     last_err = f"{model} JSON parse error: {pe}"
                     record_model_fail(model, f"JSON parse error: {str(pe)[:80]}")
@@ -143,18 +205,16 @@ def call_gemini_json(prompt, temp=0.25, avoid_model=None):
             elif r.status_code == 429:
                 err_body = (r.text or "").lower()
                 if "perday" in err_body or "daily" in err_body or attempt == 1:
-                    print(f"  [QUOTA 429] {model} hit limit -> switching to next model.")
-                    EXHAUSTED_MODELS.add(model)
+                    retire_model(model, f"  [QUOTA 429] {model} hit limit -> switching to next model.")
                     last_err = f"{model} 429 exhausted"
                     break
-                wait_s = 15 + random.uniform(1, 3)
+                wait_s = 14 + random.uniform(1, 2.5)
                 print(f"  [RPM 429] {model} pausing {wait_s:.1f}s once...")
                 time.sleep(wait_s)
                 last_err = f"{model} 429 rpm"
 
             elif r.status_code in (400, 403, 404):
-                print(f"  [SKIP MODEL] {model} HTTP {r.status_code}: {r.text[:140]}")
-                EXHAUSTED_MODELS.add(model)
+                retire_model(model, f"  [SKIP MODEL] {model} HTTP {r.status_code}: {r.text[:140]}")
                 last_err = f"{model} HTTP {r.status_code}"
                 break
 
@@ -163,7 +223,7 @@ def call_gemini_json(prompt, temp=0.25, avoid_model=None):
                 record_model_fail(model, f"HTTP {r.status_code}")
                 break
 
-    if len(EXHAUSTED_MODELS) >= len(MODEL_POOL):
+    if all_models_exhausted():
         raise RuntimeError("ALL_MODELS_EXHAUSTED_429")
     raise RuntimeError(f"Batch call failed: {last_err}")
 
@@ -187,29 +247,57 @@ def format_snippets(snippets):
     return "\n\n".join(out)
 
 def sanitize_big3_refs(refs_dict, snippets):
-    allowed_pages = {}
-    for s in snippets:
-        if s.get("page"):
-            allowed_pages.setdefault(s["book"], set()).add(str(s["page"]))
+    snip_map = {}
+    for s in (snippets or []):
+        snip_map.setdefault(s["book"], s)
     clean = {}
     for k, v in (refs_dict or {}).items():
-        val = str(v)
+        val = str(v).strip()
         if k in ("Bailey_28th", "Sabiston_22nd", "Schwartz_11th"):
-            if k not in {s["book"] for s in snippets}:
-                continue
-            nums = re.findall(r'p\.?\s*(\d{1,4})', val)
-            if nums and not any(n in allowed_pages.get(k, set()) for n in nums):
-                val = re.sub(r'\|\s*p\.?\s*\d{1,4}(?:-\d{1,4})?', '', val).strip()
-        clean[k] = val
+            if k not in snip_map:
+                continue  # Never allow unretrieved textbook citations
+            s = snip_map[k]
+            verified_p = str(s.get("page") or "").strip()
+            nums = re.findall(r'pp?\.?\s*(\d{1,4})', val, re.I)
+            # If LLM invented or altered ANY page number, overwrite with exact SQLite metadata
+            if not verified_p or not nums or not all(n == verified_p for n in nums):
+                ch = s.get("chapter") or "Verified Section"
+                box = f" ({s['boxes'][:60]})" if s.get("boxes") else ""
+                val = f"{ch} | p. {verified_p}{box}" if verified_p else f"{ch}{box}"
+            clean[k] = val
+        elif k.lower() == "guidelines" and val:
+            clean["Guidelines"] = val
     if not clean:
-        clean["Guidelines"] = "Verified Surgical Consensus / Standard Guidelines"
+        for bk, s in snip_map.items():
+            ch = s.get("chapter") or "Verified Section"
+            p = s.get("page")
+            clean[bk] = f"{ch} | p. {p}" if p else ch
+    if not clean:
+        clean["Guidelines"] = "Verified 2025-2026 Surgical Consensus Guidelines"
     return clean
 
+def align_by_key(records, expected_keys):
+    key_set = set(expected_keys)
+    out = {}
+    unmatched = []
+    for rec in (records or []):
+        if not isinstance(rec, dict):
+            continue
+        qk = str(rec.get("queue_key", "")).strip()
+        if qk in key_set and qk not in out:
+            out[qk] = rec
+        else:
+            unmatched.append(rec)
+    missing = [k for k in expected_keys if k not in out]
+    if len(unmatched) == len(missing):
+        for k, rec in zip(missing, unmatched):
+            out[k] = rec
+    return out
+
 def make_unique_qid(queue_key):
-    # Zero truncation: guaranteed unique for all systems and indices
     return f"CLV-{queue_key.replace('MCQ_', '').replace('_', '-')}"
 
-def process_mcq_batch(batch_items):
+def process_mcq_batch(batch_items, pearls_catalog):
     blocks = []
     for idx, it in enumerate(batch_items, 1):
         blocks.append(
@@ -228,9 +316,10 @@ STRICT RULES FOR EVERY ITEM:
 1. Write a rich clinical vignette (50-105 words) testing surgical management, staging, or high-yield classification. NEVER write "All of the following are true EXCEPT" stems.
 2. Engineer 4 plausible options (keys A, B, C, D) where every distractor is right in a slightly different clinical scenario.
 3. Use plain text ONLY (no markdown asterisks) in stem, options, pivot_clue, verdict_1line, and distractor_flips.
-4. Use crisp Markdown tables/bullets and inline tags ([PYQ], [HIGH-REPEAT], [TRAP]) in visual_aid_md and also_tested. Include COMPLETE exam criteria in visual_aid_md.
-5. In big3_refs, ONLY cite books and page numbers explicitly shown in that item's VERIFIED EXCERPTS (or "Guidelines"). Never invent page numbers.
-6. Never use em dashes.
+4. Put ONLY the 3 WRONG option keys in distractor_flips (never include correct_key in distractor_flips).
+5. Use crisp Markdown tables/bullets and inline tags ([PYQ], [HIGH-REPEAT], [TRAP]) in visual_aid_md and also_tested. Include COMPLETE exam criteria in visual_aid_md.
+6. In big3_refs, ONLY cite books and page numbers explicitly shown in that item's VERIFIED EXCERPTS (or "Guidelines"). Never invent page numbers.
+7. Never use em dashes.
 
 Return ONLY a valid JSON array of {len(batch_items)} objects with these exact keys:
 [
@@ -255,22 +344,28 @@ Return ONLY a valid JSON array of {len(batch_items)} objects with these exact ke
     if isinstance(drafts_raw, dict):
         drafts_raw = drafts_raw.get("items") or drafts_raw.get("questions") or [drafts_raw]
 
+    expected_keys = [it["queue_key"] for it in batch_items]
+    draft_map = align_by_key(drafts_raw, expected_keys)
     item_map = {it["queue_key"]: it for it in batch_items}
+
     gate1_passed = []
     db_stmts = []
     pub_cnt, quar_cnt = 0, 0
 
-    for d in (drafts_raw or []):
-        qk = str(d.get("queue_key", "")).strip()
-        if qk not in item_map:
+    for qk in expected_keys:
+        if qk not in draft_map:
             continue
+        d = draft_map[qk]
         it = item_map[qk]
         qid = make_unique_qid(qk)
 
         stem = str(d.get("stem", "")).strip()
         opts = d.get("options", [])
         ck = str(d.get("correct_key", "")).upper().strip()
-        flips = d.get("distractor_flips", {})
+        raw_flips = d.get("distractor_flips", {})
+        flips = {str(k).upper().strip(): str(v).strip() for k, v in raw_flips.items() if str(k).upper().strip() != ck} if isinstance(raw_flips, dict) else {}
+        d["distractor_flips"] = flips
+
         raw_ref = f"{it.get('concept_clue','')} {it.get('answer_clue','')} " + " ".join(s['excerpt'] for s in it.get('big3_snippets', []))
 
         fail_reason = None
@@ -286,8 +381,8 @@ Return ONLY a valid JSON array of {len(batch_items)} objects with these exact ke
             fail_reason = "4-gram overlap >= 15%"
         else:
             wrong_keys = [k for k in ["A", "B", "C", "D"] if k != ck]
-            if not isinstance(flips, dict) or not all(k in flips and len(str(flips[k]).strip()) > 10 for k in wrong_keys):
-                fail_reason = "Missing distractor flips"
+            if not all(k in flips and len(flips[k]) > 10 for k in wrong_keys):
+                fail_reason = "Missing distractor flips for 1+ wrong options"
 
         if fail_reason:
             db_stmts.append((
@@ -299,19 +394,33 @@ Return ONLY a valid JSON array of {len(batch_items)} objects with these exact ke
         else:
             gate1_passed.append((it, d, qid))
 
-    # Save Gate 1 quarantines immediately even if Judge hits quota
     if db_stmts:
         turso_exec(db_stmts)
         db_stmts = []
 
     if gate1_passed:
+        passed_keys = [it["queue_key"] for it, _, _ in gate1_passed]
+
+        # Build GATE 2 (Independent Blind-Solver - sees ZERO answer key or explanation)
         judge_blocks = []
+        # Build GATE 3 (Explanation, Distractor & Table Fact-Auditor - checks every cutoff/table row)
+        fact_blocks = []
+
         for idx, (it, d, _) in enumerate(gate1_passed, 1):
             opts_str = "\n".join(f"{o['key']}. {o['text']}" for o in d["options"])
+            ex_txt = format_snippets(it.get("big3_snippets", []))
             judge_blocks.append(
                 f"--- CASE {idx} (queue_key: {it['queue_key']}) ---\n"
-                f"STEM: {d['stem']}\nOPTIONS:\n{opts_str}\n"
-                f"EXCERPTS:\n{format_snippets(it.get('big3_snippets', []))}"
+                f"STEM: {d['stem']}\nOPTIONS:\n{opts_str}\nEXCERPTS:\n{ex_txt}"
+            )
+            fact_blocks.append(
+                f"--- AUDIT {idx} (queue_key: {it['queue_key']}) ---\n"
+                f"CORRECT KEY: {d['correct_key']}\n"
+                f"VERDICT: {d.get('verdict_1line','')}\n"
+                f"DISTRACTOR FLIPS: {json.dumps(d.get('distractor_flips',{}))}\n"
+                f"VISUAL AID / TABLE: {d.get('visual_aid_md','')}\n"
+                f"ALSO TESTED: {json.dumps(d.get('also_tested',[]))}\n"
+                f"REFERENCE EXCERPTS:\n{ex_txt}"
             )
 
         judge_prompt = f"""You are an independent, skeptical senior surgical board examiner auditing {len(gate1_passed)} newly written NEET SS MCQs.
@@ -319,7 +428,7 @@ Solve EACH question completely BLIND from first principles using the reference e
 
 {chr(10).join(judge_blocks)}
 
-For EACH case, return ONLY a JSON array of objects:
+Return ONLY a JSON array of objects:
 [
   {{
     "queue_key": "exact queue_key",
@@ -331,10 +440,37 @@ For EACH case, return ONLY a JSON array of objects:
   }}
 ]"""
 
-        verdicts_raw, judge_model = call_gemini_json(judge_prompt, temp=0.1, avoid_model=author_model)
+        fact_prompt = f"""You are a meticulous surgical textbook fact-checker auditing the explanations, distractor flips, comparison tables, and Also-Tested bullets for {len(gate1_passed)} NEET SS MCQs.
+
+{chr(10).join(fact_blocks)}
+
+For EACH audit, check strictly:
+1. Are all numeric cutoffs, doses, staging grades, and classifications in VERDICT, DISTRACTOR FLIPS, VISUAL AID / TABLE, and ALSO TESTED clinically accurate per 2025-2026 surgical standards (ATLS 11th, TG18, WSES, NCCN, AJCC 8th/9th, Bailey 28th, Sabiston 22nd, Schwartz 11th)?
+2. Does any claim contradict the REFERENCE EXCERPTS?
+
+Return ONLY a JSON array of objects:
+[
+  {{
+    "queue_key": "exact queue_key",
+    "explanation_accurate": true,
+    "error_note": "Exact factual error if explanation_accurate is false, else empty string"
+  }}
+]"""
+
+        # RUN GATE 2 (3.6-flash) AND GATE 3 (3.5-flash-lite) IN PARALLEL!
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_judge = pool.submit(call_gemini_json, judge_prompt, 0.1, [author_model], False)
+            f_fact = pool.submit(call_gemini_json, fact_prompt, 0.1, [author_model], True)
+            verdicts_raw, judge_model = f_judge.result()
+            facts_raw, fact_model = f_fact.result()
+
         if isinstance(verdicts_raw, dict):
             verdicts_raw = verdicts_raw.get("results") or verdicts_raw.get("verdicts") or [verdicts_raw]
-        v_map = {str(v.get("queue_key", "")).strip(): v for v in (verdicts_raw or [])}
+        if isinstance(facts_raw, dict):
+            facts_raw = facts_raw.get("results") or facts_raw.get("audits") or [facts_raw]
+
+        v_map = align_by_key(verdicts_raw, passed_keys)
+        f_map = align_by_key(facts_raw, passed_keys)
 
         q_cols = [
             "id","exam_family","specialty_group","system_slug","subtopic","pool_type","gt_id","gt_section",
@@ -346,19 +482,24 @@ For EACH case, return ONLY a JSON array of objects:
         for it, d, qid in gate1_passed:
             qk = it["queue_key"]
             v = v_map.get(qk) or {}
+            fc = f_map.get(qk) or {}
             ck = str(d["correct_key"]).upper().strip()
             b_ans = str(v.get("blind_answer", "")).upper().strip()
             conf = str(v.get("confidence", "")).upper().strip()
             has_flaw = bool(v.get("has_flaw", True))
             grounded_ok = bool(v.get("grounded_ok", False))
             flaw_note = str(v.get("flaw_note", "")).strip()
-            models_str = f"{author_model}+{judge_model}"
+            exp_ok = bool(fc.get("explanation_accurate", False))
+            exp_err = str(fc.get("error_note", "")).strip()
+            models_str = f"{author_model}+{judge_model}+{fact_model}"
 
-            if b_ans == ck and conf == "HIGH" and not has_flaw and grounded_ok:
+            if b_ans == ck and conf == "HIGH" and not has_flaw and grounded_ok and exp_ok:
                 clean_refs = sanitize_big3_refs(d.get("big3_refs", {}), it.get("big3_snippets", []))
+                subtopic = str(d.get("subtopic", "Surgical Core"))[:80]
+                linked_pid = find_best_pearl_id(it["system_slug"], subtopic, d["stem"], pearls_catalog)
                 q_vals = [
                     qid, "NEET_SS", "SURGICAL", it["system_slug"],
-                    str(d.get("subtopic", "Surgical Core"))[:80], "QBANK_CORE", None, None,
+                    subtopic, "QBANK_CORE", None, None,
                     it.get("yield_tier", "T2_CONSENSUS"), it.get("source_origin", "BIG_3_TEXTBOOK"),
                     "NEET SS PYQ Core" if it.get("is_pyq") else None,
                     str(d.get("difficulty", "MODERATE")).upper(),
@@ -366,29 +507,33 @@ For EACH case, return ONLY a JSON array of objects:
                     d["pivot_clue"], d["verdict_1line"],
                     json.dumps(d["distractor_flips"]), d.get("visual_aid_md"),
                     json.dumps(d.get("also_tested", [])), json.dumps(clean_refs),
-                    d.get("textbook_nuance"), None
+                    d.get("textbook_nuance"), linked_pid
                 ]
                 db_stmts.append((f"INSERT OR REPLACE INTO questions ({','.join(q_cols)}) VALUES ({','.join(['?']*len(q_cols))})", q_vals))
                 db_stmts.append((
                     "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
-                    [qk, "MCQ", "PUBLISHED", qid, models_str, "VERIFIED_BLIND_PASS", None]
+                    [qk, "MCQ", "PUBLISHED", qid, models_str, "VERIFIED_3GATE_PASS", None]
                 ))
                 pub_cnt += 1
-                print(f"  [PUBLISHED] {qid} ({it['system_slug']}) via {models_str}")
+                link_tag = f" [linked:{linked_pid}]" if linked_pid else ""
+                print(f"  [PUBLISHED] {qid} ({it['system_slug']}){link_tag} via {models_str}")
             else:
-                reason = f"BlindJudge({judge_model}): author={ck}, blind={b_ans}, conf={conf}, flaw={has_flaw}, grounded={grounded_ok} | {flaw_note}"
+                reason = (
+                    f"G2(author={ck},blind={b_ans},conf={conf},flaw={has_flaw},grd={grounded_ok}:{flaw_note}) | "
+                    f"G3(exp_ok={exp_ok}:{exp_err})"
+                )
                 db_stmts.append((
                     "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
-                    [qk, "MCQ", "QUARANTINED", qid, models_str, reason[:400], json.dumps(d)[:8000]]
+                    [qk, "MCQ", "QUARANTINED", qid, models_str, reason[:450], json.dumps(d)[:8000]]
                 ))
                 quar_cnt += 1
-                print(f"  [QUARANTINED G2] {qk}: {reason[:120]}")
+                print(f"  [QUARANTINED G2/G3] {qk}: {reason[:135]}")
 
         if db_stmts:
             turso_exec(db_stmts)
     return pub_cnt, quar_cnt
 
-def process_pearl_batch(batch_items):
+def process_pearl_batch(batch_items, pearls_catalog):
     blocks = []
     for idx, it in enumerate(batch_items, 1):
         blocks.append(
@@ -417,42 +562,85 @@ Return ONLY a valid JSON array of {len(batch_items)} objects:
   }}
 ]"""
 
-    drafts_raw, m_used = call_gemini_json(prompt, temp=0.25)
+    drafts_raw, author_model = call_gemini_json(prompt, temp=0.25)
     if isinstance(drafts_raw, dict):
         drafts_raw = drafts_raw.get("notes") or drafts_raw.get("pearls") or [drafts_raw]
 
+    expected_keys = [it["queue_key"] for it in batch_items]
+    draft_map = align_by_key(drafts_raw, expected_keys)
     item_map = {it["queue_key"]: it for it in batch_items}
-    db_stmts = []
-    pub_p = 0
 
-    for d in (drafts_raw or []):
-        qk = str(d.get("queue_key", "")).strip()
-        if qk not in item_map:
+    # FACT-CHECK JUDGE FOR NOTES & TABLES (Prevents wrong cutoffs in Pearls!)
+    valid_notes = []
+    db_stmts = []
+    for qk in expected_keys:
+        if qk not in draft_map:
             continue
-        it = item_map[qk]
+        d = draft_map[qk]
         pid = f"pearl_auto_{qk.lower()}"
-        summary = str(d.get("summary_md", "")).strip()
-        title = str(d.get("title", "")).strip()
-        if len(summary.split()) < 60 or not title:
+        if len(str(d.get("summary_md", "")).split()) < 60 or not str(d.get("title", "")).strip():
             db_stmts.append((
                 "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
-                [qk, "PEARL", "QUARANTINED", pid, m_used, "Note too short or missing title", json.dumps(d)[:8000]]
+                [qk, "PEARL", "QUARANTINED", pid, author_model, "Note too short or missing title", json.dumps(d)[:8000]]
             ))
             continue
-        clean_refs = sanitize_big3_refs(d.get("big3_citations", {}), it.get("big3_snippets", []))
-        db_stmts.append((
-            """INSERT OR REPLACE INTO pearls_notes
-               (id, exam_family, specialty_group, system_slug, title, pearl_type, summary_md, svg_asset_path, big3_citations_json)
-               VALUES (?,?,?,?,?,?,?,?,?)""",
-            [pid, "NEET_SS", "SURGICAL", it["system_slug"], title[:95],
-             d.get("pearl_type", "COMPARISON_TABLE"), summary, None, json.dumps(clean_refs)]
-        ))
-        db_stmts.append((
-            "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
-            [qk, "PEARL", "PUBLISHED", pid, m_used, "VERIFIED_NOTE", None]
-        ))
-        pub_p += 1
-        print(f"  [PUBLISHED NOTE] {pid}: {title[:65]} via {m_used}")
+        valid_notes.append((item_map[qk], d, pid))
+
+    pub_p = 0
+    if valid_notes:
+        audit_blocks = []
+        for idx, (it, d, _) in enumerate(valid_notes, 1):
+            audit_blocks.append(
+                f"--- NOTE AUDIT {idx} (queue_key: {it['queue_key']}) ---\n"
+                f"TITLE: {d['title']}\nCONTENT:\n{d['summary_md']}\n"
+                f"EXCERPTS:\n{format_snippets(it.get('big3_snippets', []))}"
+            )
+        audit_prompt = f"""You are a senior surgical textbook fact-checker auditing {len(valid_notes)} NEET SS revision notes and tables.
+Verify that all numeric cutoffs, classifications, staging rules, and clinical facts are accurate per 2025-2026 standards (ATLS 11th, TG18, WSES, NCCN, AJCC 8th/9th, Bailey 28th, Sabiston 22nd, Schwartz 11th) and do not contradict the excerpts.
+
+{chr(10).join(audit_blocks)}
+
+Return ONLY a JSON array:
+[
+  {{
+    "queue_key": "exact queue_key",
+    "note_accurate": true,
+    "error_note": "Brief reason if inaccurate, else empty string"
+  }}
+]"""
+        audits_raw, judge_model = call_gemini_json(audit_prompt, temp=0.1, avoid_models=[author_model])
+        if isinstance(audits_raw, dict):
+            audits_raw = audits_raw.get("results") or audits_raw.get("audits") or [audits_raw]
+        a_map = align_by_key(audits_raw, [it["queue_key"] for it, _, _ in valid_notes])
+
+        for it, d, pid in valid_notes:
+            qk = it["queue_key"]
+            au = a_map.get(qk) or {}
+            models_str = f"{author_model}+{judge_model}"
+            if bool(au.get("note_accurate", False)):
+                clean_refs = sanitize_big3_refs(d.get("big3_citations", {}), it.get("big3_snippets", []))
+                title = str(d["title"]).strip()[:95]
+                db_stmts.append((
+                    """INSERT OR REPLACE INTO pearls_notes
+                       (id, exam_family, specialty_group, system_slug, title, pearl_type, summary_md, svg_asset_path, big3_citations_json)
+                       VALUES (?,?,?,?,?,?,?,?,?)""",
+                    [pid, "NEET_SS", "SURGICAL", it["system_slug"], title,
+                     d.get("pearl_type", "COMPARISON_TABLE"), d["summary_md"], None, json.dumps(clean_refs)]
+                ))
+                db_stmts.append((
+                    "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
+                    [qk, "PEARL", "PUBLISHED", pid, models_str, "VERIFIED_NOTE_PASS", None]
+                ))
+                pearls_catalog.append({"id": pid, "system_slug": it["system_slug"], "title": title})
+                pub_p += 1
+                print(f"  [PUBLISHED NOTE] {pid}: {title[:65]} via {models_str}")
+            else:
+                err = str(au.get("error_note", "Failed note fact audit"))
+                db_stmts.append((
+                    "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
+                    [qk, "PEARL", "QUARANTINED", pid, models_str, f"NoteAudit: {err[:350]}", json.dumps(d)[:8000]]
+                ))
+                print(f"  [QUARANTINED NOTE] {qk}: {err[:120]}")
 
     if db_stmts:
         turso_exec(db_stmts)
@@ -460,8 +648,8 @@ Return ONLY a valid JSON array of {len(batch_items)} objects:
 
 def main():
     ensure_factory_table()
-    done_keys = get_done_keys()
-    print(f"[CLAVIS FACTORY v2.1] Already processed: {len(done_keys)} items.")
+    done_keys, pearls_catalog = load_turso_state()
+    print(f"[CLAVIS FACTORY v2.2 - 3-GATE PARALLEL ENGINE] Done: {len(done_keys)} | Live Pearls for Auto-Link: {len(pearls_catalog)}")
 
     with gzip.open("factory/queue_mcqs.json.gz", "rt", encoding="utf-8") as f:
         mcq_q = json.load(f)
@@ -470,34 +658,31 @@ def main():
 
     pending_pearls = [x for x in pearl_q if x["queue_key"] not in done_keys][:PEARLS_PER_RUN]
     pending_mcqs = [x for x in mcq_q if x["queue_key"] not in done_keys][:MCQS_PER_RUN]
-    print(f"[QUEUE] Processing {len(pending_pearls)} Notes FIRST, then {len(pending_mcqs)} MCQs (batches of {MCQ_BATCH_SIZE}).")
+    print(f"[QUEUE] Processing {len(pending_pearls)} Verified Notes FIRST, then {len(pending_mcqs)} MCQs (batches of {MCQ_BATCH_SIZE}).")
 
     tot_pub_p, tot_pub_m, tot_quar_m = 0, 0, 0
 
-    # 1. Process Notes first so Notes grow every single run
     for i in range(0, len(pending_pearls), PEARL_BATCH_SIZE):
         if time_budget_exceeded():
-            print("[TIME GUARD] Reached 11m soft cap. Stopping cleanly.")
             break
         chunk = pending_pearls[i:i + PEARL_BATCH_SIZE]
-        print(f"\n[NOTE BATCH {i//PEARL_BATCH_SIZE + 1}] Processing {len(chunk)} notes...")
+        print(f"\n[NOTE BATCH {i//PEARL_BATCH_SIZE + 1}] Processing & Fact-Auditing {len(chunk)} notes...")
         try:
-            tot_pub_p += process_pearl_batch(chunk)
+            tot_pub_p += process_pearl_batch(chunk, pearls_catalog)
         except Exception as e:
             print(f"  [NOTE STOP] {str(e)[:180]}")
             if "ALL_MODELS_EXHAUSTED_429" in str(e) or "TIME_BUDGET_REACHED" in str(e):
                 break
 
-    # 2. Process MCQs in crisp batches of 3
-    if len(EXHAUSTED_MODELS) < len(MODEL_POOL) and not time_budget_exceeded():
+    if not all_models_exhausted() and not time_budget_exceeded():
         for i in range(0, len(pending_mcqs), MCQ_BATCH_SIZE):
             if time_budget_exceeded():
-                print("[TIME GUARD] Reached 11m soft cap. Exiting cleanly so next run resumes.")
+                print("[TIME GUARD] Reached 11m soft cap. Exiting cleanly.")
                 break
             chunk = pending_mcqs[i:i + MCQ_BATCH_SIZE]
-            print(f"\n[MCQ BATCH {i//MCQ_BATCH_SIZE + 1}] Processing {len(chunk)} items...")
+            print(f"\n[MCQ BATCH {i//MCQ_BATCH_SIZE + 1}] Authoring + Parallel Blind-Judge & Fact-Audit ({len(chunk)} items)...")
             try:
-                p_c, q_c = process_mcq_batch(chunk)
+                p_c, q_c = process_mcq_batch(chunk, pearls_catalog)
                 tot_pub_m += p_c
                 tot_quar_m += q_c
             except Exception as e:
