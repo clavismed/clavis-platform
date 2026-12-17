@@ -1,0 +1,44 @@
+name: Clavis Automated Content Factory
+
+on:
+  schedule:
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      mcqs_per_run:
+        description: 'MCQs to process this run'
+        required: false
+        default: '10'
+      pearls_per_run:
+        description: 'Notes/Pearls to process this run'
+        required: false
+        default: '2'
+
+concurrency:
+  group: clavis-content-factory
+  cancel-in-progress: false
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout Private Repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Requests
+        run: pip install --quiet requests
+
+      - name: Run 3-Stage Verified Content Factory
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          MCQS_PER_RUN: ${{ github.event.inputs.mcqs_per_run || '10' }}
+          PEARLS_PER_RUN: ${{ github.event.inputs.pearls_per_run || '2' }}
+        run: python factory/run_factory.py
