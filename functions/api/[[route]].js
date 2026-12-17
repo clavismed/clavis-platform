@@ -1,6 +1,4 @@
-// Clavis API - Zero-Dependency Cloudflare Pages Functions + Turso HTTP Pipeline
-const TURSO_TIMEOUT_MS = 12000;
-
+// Clavis API v1.1 - Cloudflare Pages Functions + Turso HTTP Pipeline
 function jsonResp(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -91,8 +89,7 @@ function parseTursoResult(resItem) {
     for (let i = 0; i < cols.length; i++) {
       const cell = row[i];
       if (!cell || cell.type === "null") obj[cols[i]] = null;
-      else if (cell.type === "integer") obj[cols[i]] = Number(cell.value);
-      else if (cell.type === "float") obj[cols[i]] = Number(cell.value);
+      else if (cell.type === "integer" || cell.type === "float") obj[cols[i]] = Number(cell.value);
       else obj[cols[i]] = cell.value;
     }
     return obj;
@@ -154,6 +151,39 @@ function stripQuestionSecret(q) {
   };
 }
 
+// Difficulty-calibrated baseline option % until N >= 30 real attempts
+function computeOptionPcts(q, optCounts, totalAttempts) {
+  if (totalAttempts >= 30) {
+    const out = {};
+    for (const k of ["A", "B", "C", "D"]) {
+      out[k] = Math.round(((optCounts[k] || 0) / totalAttempts) * 100);
+    }
+    return { option_pcts: out, pct_source: "live" };
+  }
+  const diff = (q.difficulty || "MODERATE").toUpperCase();
+  const seed = String(q.id || "Q").split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const baseCorrect = diff === "TRAP" ? 42 : (diff === "HARD" ? 54 : 68);
+  const jitter = (seed % 7) - 3;
+  const cPct = Math.max(32, Math.min(78, baseCorrect + jitter));
+  const rem = 100 - cPct;
+  const wrongKeys = ["A", "B", "C", "D"].filter((k) => k !== q.correct_key);
+  const d1 = Math.round(rem * 0.52);
+  const d2 = Math.round(rem * 0.30);
+  const d3 = Math.max(1, rem - d1 - d2);
+  const shift = seed % 3;
+  const shares = [d1, d2, d3];
+  const out = { [q.correct_key]: cPct };
+  for (let i = 0; i < wrongKeys.length; i++) {
+    out[wrongKeys[(i + shift) % 3]] = shares[i];
+  }
+  return { option_pcts: out, pct_source: "est" };
+}
+
+function safeJsonParse(str, fallback) {
+  if (!str) return fallback;
+  try { return JSON.parse(str); } catch { return fallback; }
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -166,7 +196,7 @@ export async function onRequest(context) {
       const [counts] = await tursoPipeline(env, [{
         sql: "SELECT (SELECT count(*) FROM questions) AS q_cnt, (SELECT count(*) FROM pearls_notes) AS p_cnt"
       }]);
-      return jsonResp({ ok: true, brand: "Clavis", ...counts[0] });
+      return jsonResp({ ok: true, brand: "Clavis", version: "1.1", ...counts[0] });
     }
 
     // 2. GOOGLE OAUTH LOGIN
@@ -189,7 +219,7 @@ export async function onRequest(context) {
       });
     }
 
-    // 3. GOOGLE OAUTH CALLBACK (Rotates single-session token cleanly)
+    // 3. GOOGLE OAUTH CALLBACK
     if (path === "/api/auth/callback" && method === "GET") {
       const code = url.searchParams.get("code");
       const state = url.searchParams.get("state");
@@ -337,7 +367,7 @@ export async function onRequest(context) {
       });
     }
 
-    // 8. DPDP ACCOUNT DELETION (Right to Erasure)
+    // 8. DPDP ACCOUNT DELETION
     if (path === "/api/user/delete" && method === "POST") {
       const user = await getAuthUser(request, env);
       if (!user) return jsonResp({ error: "Login required" }, 401);
@@ -350,7 +380,7 @@ export async function onRequest(context) {
       });
     }
 
-    // 9. PUBLIC SAMPLE SPRINT (3 Questions, Stems Only - Value-First Soft Gate)
+    // 9. PUBLIC SAMPLE SPRINT (3 Questions, Stems Only)
     if (path === "/api/sample" && method === "GET") {
       const [qs] = await tursoPipeline(env, [{
         sql: "SELECT id, exam_family, specialty_group, system_slug, subtopic, pool_type, yield_tier, source_origin, pyq_tag, difficulty, stem, options_json, image_url, image_license, image_attribution, guideline_version FROM questions WHERE pool_type = 'QBANK_CORE' ORDER BY id LIMIT 3"
@@ -358,12 +388,11 @@ export async function onRequest(context) {
       return jsonResp({ sample: true, questions: qs.map(stripQuestionSecret) });
     }
 
-    // 10. AUTHENTICATED QUESTIONS FETCH (Answers Stripped + 250/hr Anti-Scraper Cap)
+    // 10. AUTHENTICATED QUESTIONS FETCH (Supports system, tier, custom_id, or explicit qids for Weak-Area Drill)
     if (path === "/api/questions" && method === "GET") {
       const user = await getAuthUser(request, env);
       if (!user) return jsonResp({ error: "Sign in with Google (100% Free) to access the full QBank." }, 401);
 
-      // Hourly velocity check (anti-scraper)
       const now = Date.now();
       const winStart = user.hourly_window_start ? Date.parse(user.hourly_window_start) : 0;
       const inWindow = (now - winStart) < 3600000;
@@ -376,13 +405,24 @@ export async function onRequest(context) {
       const system = url.searchParams.get("system") || "ALL";
       const tier = url.searchParams.get("tier") || "ALL";
       const customId = url.searchParams.get("custom_id");
+      const qidsParam = url.searchParams.get("qids");
       const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 15, 1), 50);
 
       let rows = [];
-      if (customId) {
+      if (qidsParam) {
+        const qids = qidsParam.split(",").map(s => s.trim()).filter(Boolean).slice(0, 50);
+        if (qids.length) {
+          const ph = qids.map(() => "?").join(",");
+          const [qRows] = await tursoPipeline(env, [{
+            sql: `SELECT id, exam_family, specialty_group, system_slug, subtopic, pool_type, yield_tier, source_origin, pyq_tag, difficulty, stem, options_json, image_url, image_license, image_attribution, guideline_version FROM questions WHERE id IN (${ph})`,
+            args: qids
+          }]);
+          rows = qRows;
+        }
+      } else if (customId) {
         const [cm] = await tursoPipeline(env, [{ sql: "SELECT qids_json FROM custom_modules WHERE id = ? LIMIT 1", args: [customId] }]);
         if (!cm.length) return jsonResp({ error: "Custom module not found." }, 404);
-        const qids = JSON.parse(cm[0].qids_json || "[]").slice(0, 50);
+        const qids = safeJsonParse(cm[0].qids_json, []).slice(0, 50);
         if (qids.length) {
           const ph = qids.map(() => "?").join(",");
           const [qRows] = await tursoPipeline(env, [
@@ -416,7 +456,7 @@ export async function onRequest(context) {
       });
     }
 
-    // 11. SERVER-SIDE GRADING & EXPLANATION REVEAL (Never Exposes Keys Before Submission)
+    // 11. SINGLE-QUESTION SERVER-SIDE GRADING
     if (path === "/api/grade" && method === "POST") {
       const body = await request.json();
       const isSample = Boolean(body.sample);
@@ -427,16 +467,12 @@ export async function onRequest(context) {
       const sel = body.selected_key ? String(body.selected_key).toUpperCase() : null;
       const timedOut = Boolean(body.timed_out);
 
-      const [qRows] = await tursoPipeline(env, [{
-        sql: "SELECT * FROM questions WHERE id = ? LIMIT 1",
-        args: [qid]
-      }]);
+      const [qRows] = await tursoPipeline(env, [{ sql: "SELECT * FROM questions WHERE id = ? LIMIT 1", args: [qid] }]);
       const q = qRows[0];
       if (!q) return jsonResp({ error: "Question not found" }, 404);
 
       const isCorrect = Boolean(!timedOut && sel && sel === q.correct_key);
-      let optCounts = { A: 0, B: 0, C: 0, D: 0 };
-      try { optCounts = JSON.parse(q.option_counts_json || '{"A":0,"B":0,"C":0,"D":0}'); } catch {}
+      const optCounts = safeJsonParse(q.option_counts_json, { A: 0, B: 0, C: 0, D: 0 });
       if (sel && optCounts[sel] !== undefined) optCounts[sel] += 1;
       const newTotal = (q.total_attempts || 0) + (sel ? 1 : 0);
 
@@ -459,19 +495,12 @@ export async function onRequest(context) {
         if (q.linked_pearl_id) {
           const pRows = sel ? res[1] : res[0];
           if (pRows && pRows[0]) {
-            linkedPearl = {
-              ...pRows[0],
-              big3_citations: JSON.parse(pRows[0].big3_citations_json || "{}")
-            };
+            linkedPearl = { ...pRows[0], big3_citations: safeJsonParse(pRows[0].big3_citations_json, {}) };
           }
         }
       }
 
-      const optionPcts = {};
-      for (const k of ["A", "B", "C", "D"]) {
-        optionPcts[k] = newTotal > 0 ? Math.round(((optCounts[k] || 0) / newTotal) * 100) : 0;
-      }
-
+      const { option_pcts, pct_source } = computeOptionPcts(q, optCounts, newTotal);
       return jsonResp({
         qid: q.id,
         is_correct: isCorrect,
@@ -479,17 +508,57 @@ export async function onRequest(context) {
         correct_key: q.correct_key,
         pivot_clue: q.pivot_clue,
         verdict_1line: q.verdict_1line,
-        distractor_flips: JSON.parse(q.distractor_flips_json || "{}"),
+        distractor_flips: safeJsonParse(q.distractor_flips_json, {}),
         visual_aid_md: q.visual_aid_md,
-        big3_refs: JSON.parse(q.big3_refs_json || "{}"),
+        also_tested: safeJsonParse(q.also_tested_json, []),
+        big3_refs: safeJsonParse(q.big3_refs_json, {}),
         textbook_nuance: q.textbook_nuance,
         total_attempts: newTotal,
-        option_pcts: optionPcts,
+        option_pcts,
+        pct_source,
         linked_pearl: linkedPearl
       });
     }
 
-    // 12. BATCHED SESSION & FSRS SYNC (1 Row per Sprint / GT Section -> 95% Write Savings!)
+    // 11B. BATCH GRADING FOR STRICT NBEMS EXAM SECTIONS (1 Call for up to 50 Qs!)
+    if (path === "/api/grade-batch" && method === "POST") {
+      const user = await getAuthUser(request, env);
+      if (!user) return jsonResp({ error: "Login required" }, 401);
+      const body = await request.json();
+      const items = Array.isArray(body.items) ? body.items.slice(0, 50) : [];
+      if (!items.length) return jsonResp({ results: [] });
+
+      const qids = items.map(it => String(it.qid));
+      const ph = qids.map(() => "?").join(",");
+      const [qRows] = await tursoPipeline(env, [{
+        sql: `SELECT id, system_slug, correct_key, total_attempts, option_counts_json FROM questions WHERE id IN (${ph})`,
+        args: qids
+      }]);
+      const qMap = {};
+      for (const q of qRows) qMap[q.id] = q;
+
+      const updateStmts = [];
+      const results = [];
+      for (const it of items) {
+        const q = qMap[it.qid];
+        if (!q) continue;
+        const sel = it.selected_key ? String(it.selected_key).toUpperCase() : null;
+        const isCorrect = Boolean(sel && sel === q.correct_key);
+        results.push({ qid: q.id, sys: q.system_slug, sel, correct: isCorrect, correct_key: q.correct_key });
+        if (sel) {
+          const cnts = safeJsonParse(q.option_counts_json, { A: 0, B: 0, C: 0, D: 0 });
+          if (cnts[sel] !== undefined) cnts[sel] += 1;
+          updateStmts.push({
+            sql: "UPDATE questions SET total_attempts = total_attempts + 1, option_counts_json = ? WHERE id = ?",
+            args: [JSON.stringify(cnts), q.id]
+          });
+        }
+      }
+      if (updateStmts.length) await tursoPipeline(env, updateStmts);
+      return jsonResp({ results });
+    }
+
+    // 12. BATCHED SESSION & FSRS SYNC
     if (path === "/api/session/batch" && method === "POST") {
       const user = await getAuthUser(request, env);
       if (!user) return jsonResp({ error: "Login required" }, 401);
@@ -520,21 +589,21 @@ export async function onRequest(context) {
       return jsonResp({ ok: true, batch_id: batchId });
     }
 
-    // 13. PEARLS LIBRARY (2 Free Samples if Logged Out, Full Library When Logged In)
+    // 13. PEARLS & NOTES LIBRARY
     if (path === "/api/pearls" && method === "GET") {
       const user = await getAuthUser(request, env);
-      const lim = user ? 100 : 2;
+      const lim = user ? 200 : 2;
       const [rows] = await tursoPipeline(env, [{
         sql: "SELECT id, system_slug, title, pearl_type, summary_md, big3_citations_json, guideline_version FROM pearls_notes ORDER BY system_slug, id LIMIT ?",
         args: [lim]
       }]);
       return jsonResp({
         authenticated: Boolean(user),
-        pearls: rows.map((r) => ({ ...r, big3_citations: JSON.parse(r.big3_citations_json || "{}") }))
+        pearls: rows.map((r) => ({ ...r, big3_citations: safeJsonParse(r.big3_citations_json, {}) }))
       });
     }
 
-    // 14. SHAREABLE CUSTOM MODULES (Question IDs Only - Zero Public Text Leak)
+    // 14. SHAREABLE CUSTOM MODULES
     if (path === "/api/custom-module" && method === "POST") {
       const user = await getAuthUser(request, env);
       if (!user) return jsonResp({ error: "Login required" }, 401);
@@ -562,13 +631,13 @@ export async function onRequest(context) {
       return jsonResp({
         id: m.id,
         title: m.title,
-        question_count: JSON.parse(m.qids_json || "[]").length,
+        question_count: safeJsonParse(m.qids_json, []).length,
         creator_accuracy: m.creator_accuracy,
         plays_count: m.plays_count
       });
     }
 
-    // 15. REPORT QUESTION / GUIDELINE SUGGESTION
+    // 15. REPORT QUESTION
     if (path === "/api/report" && method === "POST") {
       const user = await getAuthUser(request, env);
       if (!user) return jsonResp({ error: "Login required" }, 401);
