@@ -1,0 +1,267 @@
+{
+  "meta": {
+    "group": "SURGICAL GROUP",
+    "years": "2023-2025 Reference Bands (Update with 2026 MCC Rounds post-Jan 2027)",
+    "nbems_cutoffs_600": {
+      "2022_50th": 285,
+      "2023_50th": 287,
+      "2024_50th": 285,
+      "2025_50th": 288,
+      "2025_30th_revised": 243
+    },
+    "score_to_rank_anchors": [
+      {
+        "score": 470,
+        "rank_low": 15,
+        "rank_high": 40,
+        "pct": 99.6
+      },
+      {
+        "score": 446,
+        "rank_low": 85,
+        "rank_high": 120,
+        "pct": 98.8
+      },
+      {
+        "score": 410,
+        "rank_low": 350,
+        "rank_high": 500,
+        "pct": 94.8
+      },
+      {
+        "score": 380,
+        "rank_low": 900,
+        "rank_high": 1200,
+        "pct": 87.5
+      },
+      {
+        "score": 350,
+        "rank_low": 1850,
+        "rank_high": 2100,
+        "pct": 76.5
+      },
+      {
+        "score": 320,
+        "rank_low": 2800,
+        "rank_high": 3150,
+        "pct": 64.0
+      },
+      {
+        "score": 300,
+        "rank_low": 3600,
+        "rank_high": 3850,
+        "pct": 55.5
+      },
+      {
+        "score": 288,
+        "rank_low": 4150,
+        "rank_high": 4450,
+        "pct": 50.0
+      },
+      {
+        "score": 243,
+        "rank_low": 5800,
+        "rank_high": 6200,
+        "pct": 30.0
+      },
+      {
+        "score": 180,
+        "rank_low": 7300,
+        "rank_high": 7800,
+        "pct": 12.0
+      }
+    ]
+  },
+  "seats": [
+    {
+      "branch": "MCh Surgical Gastroenterology",
+      "type": "Govt MCh",
+      "institute": "Top Premier Govt Medical Colleges (MAMC / KEM / Madras MC / SSKM)",
+      "r1": 180,
+      "r2": 290,
+      "stray": 340,
+      "fee_yr": "0.5L - 1.5L",
+      "bond": "State-dependent (1-2 yr)"
+    },
+    {
+      "branch": "MCh Surgical Gastroenterology",
+      "type": "Govt MCh",
+      "institute": "State Govt Medical Colleges (Mid-Tier All-India)",
+      "r1": 520,
+      "r2": 780,
+      "stray": 920,
+      "fee_yr": "0.5L - 2.0L",
+      "bond": "1-3 yr / check state rule"
+    },
+    {
+      "branch": "DrNB Surgical Gastroenterology",
+      "type": "DrNB SS",
+      "institute": "Premier Corporate / Trust Hospitals (Sir Ganga Ram / Medanta / Apollo / AIG)",
+      "r1": 650,
+      "r2": 1070,
+      "stray": 1350,
+      "fee_yr": "1.25L (NBEMS cap)",
+      "bond": "No bond"
+    },
+    {
+      "branch": "MCh Surgical Gastroenterology",
+      "type": "Private/Deemed MCh",
+      "institute": "Deemed & Private Medical Universities",
+      "r1": 2400,
+      "r2": 3400,
+      "stray": 3900,
+      "fee_yr": "25L - 55L/yr",
+      "bond": "No bond"
+    },
+    {
+      "branch": "MCh Urology",
+      "type": "Govt MCh",
+      "institute": "Premier Govt Medical Colleges (KEM / B.J. / SMS / Madras MC / KGMU)",
+      "r1": 240,
+      "r2": 420,
+      "stray": 510,
+      "fee_yr": "0.5L - 1.5L",
+      "bond": "State-dependent"
+    },
+    {
+      "branch": "MCh Urology",
+      "type": "Govt MCh",
+      "institute": "State Govt Medical Colleges (All-India Pool)",
+      "r1": 850,
+      "r2": 1350,
+      "stray": 1650,
+      "fee_yr": "0.5L - 2.0L",
+      "bond": "1-3 yr state bond"
+    },
+    {
+      "branch": "DrNB Urology",
+      "type": "DrNB SS",
+      "institute": "Top Accredited DrNB Urology Centers (MPU / Muljibhai / Apollo / Max)",
+      "r1": 900,
+      "r2": 1550,
+      "stray": 1950,
+      "fee_yr": "1.25L (NBEMS cap)",
+      "bond": "No bond"
+    },
+    {
+      "branch": "MCh Urology",
+      "type": "Private/Deemed MCh",
+      "institute": "Deemed & Private Universities (KMC / Amrita / DY Patil / SRM)",
+      "r1": 2600,
+      "r2": 3800,
+      "stray": 4600,
+      "fee_yr": "25L - 55L/yr",
+      "bond": "No bond"
+    },
+    {
+      "branch": "MCh Surgical Oncology",
+      "type": "Govt MCh",
+      "institute": "Tata Memorial / Kidwai / GCRI / Adyar / Top Govt Cancer Centers",
+      "r1": 220,
+      "r2": 390,
+      "stray": 480,
+      "fee_yr": "0.5L - 1.5L",
+      "bond": "Institute/State bond"
+    },
+    {
+      "branch": "MCh Surgical Oncology",
+      "type": "Govt MCh",
+      "institute": "State Govt Medical Colleges (All-India)",
+      "r1": 750,
+      "r2": 1220,
+      "stray": 1500,
+      "fee_yr": "0.5L - 2.0L",
+      "bond": "1-3 yr state bond"
+    },
+    {
+      "branch": "DrNB Surgical Oncology",
+      "type": "DrNB SS",
+      "institute": "Accredited DrNB Oncology Centers (RGCI / Basavatarakam / Apollo / Max)",
+      "r1": 850,
+      "r2": 1480,
+      "stray": 1850,
+      "fee_yr": "1.25L (NBEMS cap)",
+      "bond": "No bond"
+    },
+    {
+      "branch": "MCh Endocrine Surgery",
+      "type": "Govt MCh",
+      "institute": "SGPGI / KGMU / Madras MC / CMC Vellore",
+      "r1": 620,
+      "r2": 1150,
+      "stray": 1450,
+      "fee_yr": "0.6L - 2.0L",
+      "bond": "Check institute policy"
+    },
+    {
+      "branch": "MCh Plastic & Reconstructive Surgery",
+      "type": "Govt MCh",
+      "institute": "Premier Govt Centers (Safdarjung / MAMC / KEM / IPGMER)",
+      "r1": 950,
+      "r2": 1650,
+      "stray": 2100,
+      "fee_yr": "0.5L - 1.5L",
+      "bond": "State-dependent"
+    },
+    {
+      "branch": "MCh Plastic & Reconstructive Surgery",
+      "type": "Govt MCh",
+      "institute": "State Govt Medical Colleges (All-India)",
+      "r1": 2100,
+      "r2": 3200,
+      "stray": 3950,
+      "fee_yr": "0.5L - 2.0L",
+      "bond": "1-3 yr state bond"
+    },
+    {
+      "branch": "MCh Neurosurgery",
+      "type": "Govt MCh",
+      "institute": "Premier Govt Centers (GB Pant / KEM / Madras MC / SMS)",
+      "r1": 1100,
+      "r2": 1850,
+      "stray": 2350,
+      "fee_yr": "0.5L - 1.5L",
+      "bond": "State-dependent"
+    },
+    {
+      "branch": "MCh Neurosurgery",
+      "type": "Govt MCh",
+      "institute": "State Govt Medical Colleges (All-India)",
+      "r1": 2600,
+      "r2": 3900,
+      "stray": 4800,
+      "fee_yr": "0.5L - 2.0L",
+      "bond": "1-3 yr state bond"
+    },
+    {
+      "branch": "MCh Vascular Surgery",
+      "type": "Govt MCh",
+      "institute": "Madras MC / NIMS / Govt Medical Colleges",
+      "r1": 1600,
+      "r2": 2650,
+      "stray": 3300,
+      "fee_yr": "0.5L - 2.0L",
+      "bond": "State-dependent"
+    },
+    {
+      "branch": "MCh Paediatric Surgery",
+      "type": "Govt MCh",
+      "institute": "Top Govt Centers (Kalawati / KEM / ICH Chennai / Niloufer)",
+      "r1": 1950,
+      "r2": 3100,
+      "stray": 4100,
+      "fee_yr": "0.5L - 1.5L",
+      "bond": "State-dependent"
+    },
+    {
+      "branch": "MCh CTVS",
+      "type": "Govt MCh",
+      "institute": "GB Pant / KEM / U.N. Mehta / Govt Medical Colleges",
+      "r1": 2800,
+      "r2": 4200,
+      "stray": 5400,
+      "fee_yr": "0.5L - 2.0L",
+      "bond": "State-dependent"
+    }
+  ]
+}

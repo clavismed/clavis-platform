@@ -1,0 +1,10 @@
+{
+  "name": "Clavis - High-Yield Medical QBank",
+  "short_name": "Clavis",
+  "description": "The Key to Maximum Return on Every Study Minute. 100% Free NEET SS Surgery QBank, Bailey Pearls & MCC Cutoff Explorer.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": []
+}
