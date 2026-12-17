@@ -20,6 +20,7 @@
     .option-blur { filter: blur(7px); pointer-events: none; transition: filter 0.2s ease; }
     .struck { text-decoration: line-through; opacity: 0.45; }
     .pace-bar-fill { transition: width 0.9s linear, background-color 0.3s ease; }
+    .toast-anim { transition: opacity 0.25s ease, transform 0.25s ease; }
     /* NBEMS TCS iON Authentic Palette Colors */
     .pal-answered { background: #16a34a; color: #fff; border-color: #15803d; }
     .pal-not-answered { background: #dc2626; color: #fff; border-color: #b91c1c; }
@@ -38,6 +39,14 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
+<!-- AUTO-FADING TUTOR STREAK MICRO-TOAST (Non-Blocking) -->
+<div id="streak-toast" class="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 opacity-0 -translate-y-2 toast-anim hidden">
+  <div class="px-4 py-2 rounded-full bg-emerald-500 text-slate-950 font-extrabold text-xs shadow-2xl border border-emerald-300 flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full bg-slate-950"></span>
+    <span id="streak-toast-text">3 in a row! Sharp clinical recall.</span>
+  </div>
+</div>
+
 <!-- TOP NAVIGATION -->
 <header class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur border-b border-slate-800">
   <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
@@ -46,7 +55,7 @@
       <div>
         <div class="flex items-center gap-2">
           <span class="font-bold text-white text-lg tracking-tight">Clavis</span>
-          <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">v1.1 · Free</span>
+          <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">v1.2 · Free</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">The Key to Maximum Return on Every Study Minute</p>
       </div>
@@ -149,13 +158,12 @@
 
   <!-- ==================== 2. QBANK / TUTOR RUNNER ==================== -->
   <section id="tab-qbank" class="tab-view hidden space-y-5">
-    <!-- Setup Controls + Full 12-Module Grid Underneath -->
     <div id="qbank-setup" class="space-y-6">
       <div class="rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="text-xl font-bold text-white">Clavis Tutor &amp; Pacing Lab</h2>
-            <p class="text-xs text-slate-400">Instant tap-to-answer in Tutor Mode, shrinking color pace bar, 3-tier bookmarks, and 20-second explanations.</p>
+            <p class="text-xs text-slate-400">Instant tap-to-answer in Tutor Mode, live progress dots, shrinking color pace bar, 3-tier bookmarks, and 20-second explanations.</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <button onclick="drillWeakAreas()" class="px-3.5 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 text-xs font-semibold">
@@ -218,7 +226,6 @@
         </div>
       </div>
 
-      <!-- ALL 12 SURGICAL MODULES LISTED DIRECTLY INSIDE QBANK TAB -->
       <div>
         <div class="flex items-center justify-between mb-3">
           <h3 class="text-base font-bold text-white">All 12 Surgical Group Modules</h3>
@@ -230,9 +237,9 @@
 
     <!-- Active Question Card -->
     <div id="qbank-runner" class="hidden space-y-4">
-      <!-- Top Bar + Shrinking Color-Shifting Horizontal Pace Bar -->
+      <!-- Top Bar + Live Progress Dots + Shrinking Color Pace Bar -->
       <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
           <div class="flex items-center gap-3">
             <span id="qb-progress-lbl" class="font-bold text-white">Q 1 / 10</span>
             <span id="qb-tier-badge" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-semibold"></span>
@@ -243,6 +250,9 @@
             <button onclick="exitRunner()" class="text-slate-400 hover:text-white">Exit</button>
           </div>
         </div>
+        <!-- Live Numbered Question Progress Dots -->
+        <div id="qb-dots" class="flex flex-wrap items-center gap-1.5 px-4 pb-3"></div>
+        <!-- Shrinking Horizontal Pace Bar -->
         <div class="w-full h-2 bg-slate-950">
           <div id="qb-pace-bar" class="pace-bar-fill h-full bg-emerald-500" style="width: 100%"></div>
         </div>
@@ -257,7 +267,6 @@
               <span id="qb-subtopic" class="font-medium text-slate-300"></span>
               <span id="qb-source-origin" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300"></span>
             </div>
-            <!-- Top-Right 3-Tier Bookmark Controls -->
             <div class="flex items-center gap-1.5">
               <span class="text-[11px] text-slate-500 hidden sm:inline mr-1">Bookmark:</span>
               <button id="bm-gold" onclick="setBookmarkTier('gold')" title="High-Yield / Last-Week Revision" class="bm-tier-btn px-2 py-1 rounded-lg border border-slate-700 bg-slate-950 text-[11px] text-slate-300 hover:border-amber-400">★ High-Yield</button>
@@ -268,7 +277,6 @@
 
           <p id="qb-stem" class="text-base md:text-lg text-white leading-relaxed font-medium"></p>
 
-          <!-- Confidence Toggle (Tap Guessing before choosing option if unsure) -->
           <div id="qb-conf-bar" class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2">
             <span class="text-slate-400">Tap an option to answer instantly (switch to <strong>Guessing</strong> first if unsure):</span>
             <div class="flex gap-2">
@@ -277,20 +285,23 @@
             </div>
           </div>
 
-          <!-- Reveal Button when Cover-the-Options is active -->
           <button id="btn-reveal-opts" onclick="revealBlurredOptions()" class="hidden w-full py-2.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-200 text-xs font-bold">
             Active Recall Done? Tap Here to Unblur Options A-D
           </button>
 
           <div id="qb-options" class="space-y-2.5"></div>
 
-          <div id="qb-actions" class="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <button id="btn-submit-q" onclick="submitTutorAnswer(false)" class="hidden px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">
-              Confirm &amp; Next
-            </button>
-            <div class="flex items-center gap-2 text-xs ml-auto">
-              <button onclick="openReportModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300">Report Error</button>
+          <!-- Instant Top-of-Explanation Action Row (Next Question for Fast Sprinters) -->
+          <div id="qb-actions" class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/70">
+            <div class="flex items-center gap-2">
+              <button id="btn-submit-q" onclick="submitTutorAnswer(false)" class="hidden px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">
+                Confirm &amp; Next
+              </button>
+              <button onclick="openReportModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs">Report Error</button>
             </div>
+            <button id="btn-next-q-top" onclick="nextQuestion()" class="hidden px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg">
+              Next Question &rarr;
+            </button>
           </div>
         </div>
       </div>
@@ -305,7 +316,6 @@
 
         <div id="exp-peer-legend" class="text-[11px] text-slate-400"></div>
 
-        <!-- Miss-Cause Tagger (Firefox-safe explicit button ref) -->
         <div id="exp-miss-box" class="hidden p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs space-y-2">
           <div class="font-bold text-rose-300">Why did you miss this? (Tag for your Error Journal)</div>
           <div class="flex flex-wrap gap-2">
@@ -325,7 +335,6 @@
           <div id="exp-visual" class="clv-md text-sm text-slate-200 leading-relaxed"></div>
         </div>
 
-        <!-- COLLAPSED BY DEFAULT: What Else Can Be Asked on This Topic -->
         <details id="exp-also-wrap" class="hidden rounded-xl bg-slate-950 border border-indigo-500/30 p-4">
           <summary class="cursor-pointer font-semibold text-sm text-indigo-300">Also Tested on This Topic (Tap for 3-5 Related Exam Triggers)</summary>
           <ul id="exp-also-list" class="mt-3 list-disc pl-5 space-y-1.5 text-sm text-slate-300"></ul>
@@ -403,8 +412,8 @@
         <div class="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
           <span class="text-xs font-bold text-emerald-400">NEET SS 2027 Pattern</span>
           <h3 class="font-bold text-white">Diagnostic Mini-Mock (Pilot)</h3>
-          <p class="text-xs text-slate-400">10 Questions · 10 Minutes · +4 / -1 · Single-Batch Instant Grading</p>
-          <button onclick="startStrictExam('NEET_SS_PILOT', 10, 600)" class="w-full py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">Start Timed Mock</button>
+          <p class="text-xs text-slate-400">15 Questions · 15 Minutes · +4 / -1 · Single-Batch Instant Grading</p>
+          <button onclick="startStrictExam('NEET_SS_PILOT', 15, 900)" class="w-full py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">Start Timed Mock</button>
         </div>
         <div class="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
           <span class="text-xs font-bold text-indigo-400">12-Month GT Calendar</span>
@@ -416,7 +425,7 @@
           <span class="text-xs font-bold text-amber-400">NBEMS FET / FNB Track</span>
           <h3 class="font-bold text-white">FET Part A General Surgery Drill</h3>
           <p class="text-xs text-slate-400">Timed Part A format (+4 / -1) using Core Surgical Group concepts.</p>
-          <button onclick="startStrictExam('FET_PART_A', 10, 675)" class="w-full py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-bold text-xs">Launch FET Drill</button>
+          <button onclick="startStrictExam('FET_PART_A', 15, 1000)" class="w-full py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-bold text-xs">Launch FET Drill</button>
         </div>
       </div>
     </div>
@@ -429,7 +438,7 @@
         </div>
         <div class="flex items-center gap-4">
           <span class="text-slate-400">Marking: <strong class="text-white">+4 / -1 / 0</strong></span>
-          <span id="ex-timer" class="font-mono text-base font-bold text-amber-400">10:00</span>
+          <span id="ex-timer" class="font-mono text-base font-bold text-amber-400">15:00</span>
         </div>
       </div>
 
@@ -659,16 +668,15 @@ let APP = {
   auth: false, user: null, catalog: null, recentBatches: [],
   fsrs: {}, pearls: [], cutoffs: null, sharedChallengeId: null,
   journalFilter: "ALL",
-  qs: [], idx: 0, selKey: null, sure: true, struck: new Set(),
+  qs: [], idx: 0, dotStates: [], selKey: null, sure: true, struck: new Set(),
   graded: false, sampleMode: false, timedTestMode: false,
   autoReveal60: true, coverOptions: false, optionsBlurred: false,
-  streak: 0, qTimer: null, qSec: 0, sessionStart: 0, sessionAnswers: [],
+  streak: 0, toastTimer: null, qTimer: null, qSec: 0, sessionStart: 0, sessionAnswers: [],
   activePearl: null, watermarkText: "Clavis Preview",
   exQs: [], exIdx: 0, exResp: {}, exMarked: {}, exVisited: {},
   exTimer: null, exLeftSec: 0, exName: "", bellChart: null
 };
 
-// XSS-Safe Markdown + Pipe Table + Visual Badge Renderer (Fixes broken | --- | tables!)
 function escHtml(s) {
   return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -692,7 +700,6 @@ function renderClavisMd(mdText) {
     const raw = lines[i].trim();
     if (!raw) { i++; continue; }
 
-    // Markdown Pipe Table detection
     if (raw.startsWith("|") && i + 1 < lines.length && lines[i + 1].trim().startsWith("|") && lines[i + 1].includes("---")) {
       const headers = raw.split("|").slice(1, -1).map(c => c.trim());
       i += 2;
@@ -709,7 +716,6 @@ function renderClavisMd(mdText) {
       continue;
     }
 
-    // Bullet List detection
     if (raw.startsWith("- ") || raw.startsWith("* ")) {
       const items = [];
       while (i < lines.length && (lines[i].trim().startsWith("- ") || lines[i].trim().startsWith("* "))) {
@@ -720,7 +726,6 @@ function renderClavisMd(mdText) {
       continue;
     }
 
-    // Heading detection
     if (raw.startsWith("### ")) {
       html += `<h4 class="text-sm font-bold text-teal-300 mt-3 mb-1">${fmtInlineMd(raw.slice(4))}</h4>`;
       i++; continue;
@@ -853,7 +858,7 @@ function renderDashboardAndModules() {
     const solvedCnt = solvedCards.filter(c => c.reps > 0).length;
     const badge = cnt > 0
       ? `<span class="text-xs text-emerald-400 font-semibold">${cnt} Live MCQs${solvedCnt ? ` · ${solvedCnt} practiced` : ''}</span>`
-      : `<span class="text-xs text-slate-500 font-medium">Authoring in Pipeline</span>`;
+      : `<span class="text-xs text-slate-500 font-medium">Queued in Factory</span>`;
     const btn = cnt > 0
       ? `<button onclick="quickSystem('${slug}')" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 font-semibold text-xs transition">Practice Module &rarr;</button>`
       : `<button disabled class="w-full py-2 rounded-lg bg-slate-950 text-slate-600 font-semibold text-xs border border-slate-800 cursor-not-allowed">Coming in Next Batch</button>`;
@@ -898,7 +903,7 @@ function drillWeakAreas() {
   launchQBankSprint(false, null, weakIds.slice(0, 20));
 }
 
-// ==================== TUTOR RUNNER (INSTANT TAP + SHRINKING PACE BAR) ====================
+// ==================== TUTOR RUNNER (v1.2: DOTS + FULL COLOR FILL + TOP NEXT + TOAST) ====================
 async function launchQBankSprint(isSample, customId = null, explicitQids = null) {
   APP.sampleMode = isSample;
   APP.autoReveal60 = document.getElementById('opt-autoreveal').checked;
@@ -919,7 +924,11 @@ async function launchQBankSprint(isSample, customId = null, explicitQids = null)
   if (!d.questions || !d.questions.length) { alert("No questions matched this filter yet."); return; }
 
   APP.qs = d.questions;
-  APP.idx = 0; APP.streak = 0; APP.sessionAnswers = []; APP.sessionStart = Date.now();
+  APP.idx = 0;
+  APP.dotStates = new Array(APP.qs.length).fill(null);
+  APP.streak = 0;
+  APP.sessionAnswers = [];
+  APP.sessionStart = Date.now();
   if (d.watermark) APP.watermarkText = d.watermark;
 
   document.getElementById('qbank-setup').classList.add('hidden');
@@ -930,6 +939,47 @@ async function launchQBankSprint(isSample, customId = null, explicitQids = null)
 
 function renderWatermark(elId) {
   document.getElementById(elId).innerHTML = Array(12).fill(`<span>${APP.watermarkText}</span>`).join("");
+}
+
+function renderProgressDots() {
+  const wrap = document.getElementById('qb-dots');
+  if (!wrap) return;
+  wrap.innerHTML = APP.qs.map((_, i) => {
+    const st = APP.dotStates[i];
+    let cls = "border-slate-700 bg-slate-950 text-slate-500";
+    if (st === "correct") cls = "border-emerald-400 bg-emerald-500 text-slate-950";
+    else if (st === "wrong") cls = "border-rose-400 bg-rose-500 text-white";
+    else if (st === "timeout") cls = "border-amber-400 bg-amber-500 text-slate-950";
+    else if (i === APP.idx) cls = "border-white bg-slate-700 text-white ring-2 ring-white/60";
+    const curRing = (i === APP.idx && st !== null) ? "ring-2 ring-white/80" : "";
+    return `<span title="Question ${i + 1}" class="w-6 h-6 rounded-full border text-[10px] font-extrabold flex items-center justify-center transition ${cls} ${curRing}">${i + 1}</span>`;
+  }).join("");
+}
+
+function showStreakToast(streak) {
+  if (APP.timedTestMode) return;
+  const msgs = {
+    3: "3 in a row! Sharp clinical recall.",
+    5: "5-question streak! Strong surgical momentum.",
+    10: "10 straight! Top-rank accuracy zone.",
+    15: "15 in a row! Unstoppable clinical flow.",
+    20: "20 straight! Complete surgical mastery."
+  };
+  const msg = msgs[streak];
+  if (!msg) return;
+  const el = document.getElementById('streak-toast');
+  document.getElementById('streak-toast-text').textContent = msg;
+  clearTimeout(APP.toastTimer);
+  el.classList.remove('hidden');
+  requestAnimationFrame(() => {
+    el.classList.remove('opacity-0', '-translate-y-2');
+    el.classList.add('opacity-100', 'translate-y-0');
+  });
+  APP.toastTimer = setTimeout(() => {
+    el.classList.remove('opacity-100', 'translate-y-0');
+    el.classList.add('opacity-0', '-translate-y-2');
+    setTimeout(() => el.classList.add('hidden'), 260);
+  }, 2300);
 }
 
 function updateBookmarkUI() {
@@ -964,6 +1014,7 @@ function renderTutorQuestion() {
   APP.selKey = null; APP.graded = false; APP.sure = true; APP.struck = new Set(); APP.qSec = 0; APP.activePearl = null;
   APP.optionsBlurred = APP.coverOptions;
   renderWatermark('qb-watermark');
+  renderProgressDots();
   updateBookmarkUI();
 
   document.getElementById('qb-progress-lbl').textContent = `Q ${APP.idx + 1} / ${APP.qs.length}`;
@@ -973,12 +1024,13 @@ function renderTutorQuestion() {
   document.getElementById('qb-stem').textContent = q.stem;
   document.getElementById('qb-explanation').classList.add('hidden');
   document.getElementById('btn-submit-q').classList.toggle('hidden', !APP.timedTestMode);
+  document.getElementById('btn-next-q-top').classList.add('hidden');
   document.getElementById('btn-reveal-opts').classList.toggle('hidden', !APP.optionsBlurred);
   setConfidence(true);
 
   const streakEl = document.getElementById('qb-streak-badge');
   if (!APP.timedTestMode && APP.streak >= 3) {
-    streakEl.textContent = `${APP.streak} in a row · Clinical Flow`;
+    streakEl.textContent = `${APP.streak} Streak`;
     streakEl.classList.remove('hidden');
   } else {
     streakEl.classList.add('hidden');
@@ -991,12 +1043,12 @@ function renderTutorQuestion() {
     optBox.innerHTML += `
       <div id="opt-row-${o.key}" onclick="selectOpt('${o.key}')" class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/50 cursor-pointer transition ${blurCls}">
         <div class="flex items-start gap-3">
-          <span class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold text-xs flex items-center justify-center shrink-0">${o.key}</span>
+          <span id="opt-badge-${o.key}" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold text-xs flex items-center justify-center shrink-0">${o.key}</span>
           <span id="opt-txt-${o.key}" class="text-sm text-slate-200">${escHtml(o.text)}</span>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <span id="opt-pct-${o.key}" class="text-[11px] text-slate-400 font-mono"></span>
-          <button onclick="event.stopPropagation(); toggleStrike('${o.key}')" title="Strike out distractor" class="text-xs px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400">&times;</button>
+          <span id="opt-pct-${o.key}" class="text-[11px] text-slate-300 font-mono font-semibold"></span>
+          <button onclick="event.stopPropagation(); toggleStrike('${o.key}')" title="Strike out distractor" class="text-xs px-2 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-slate-300">&times;</button>
         </div>
       </div>`;
   }
@@ -1017,7 +1069,6 @@ function revealBlurredOptions() {
   document.querySelectorAll('#qb-options > div').forEach(d => d.classList.remove('option-blur'));
 }
 
-// Shrinking Horizontal Bar: Green (>30s left) -> Orange (16-30s left) -> Red (<=15s left)
 function updatePaceRing() {
   const pill = document.getElementById('qb-pace-ring');
   const bar = document.getElementById('qb-pace-bar');
@@ -1066,7 +1117,6 @@ function selectOpt(key) {
   document.querySelectorAll('#qb-options > div').forEach(d => d.classList.remove('border-emerald-500', 'bg-emerald-500/10'));
   APP.selKey = key;
   document.getElementById('opt-row-' + key).classList.add('border-emerald-500', 'bg-emerald-500/10');
-  // Instant tap-to-answer in Tutor Mode!
   if (!APP.timedTestMode) {
     submitTutorAnswer(false);
   }
@@ -1093,7 +1143,23 @@ async function submitTutorAnswer(timedOut = false) {
   });
   const g = await r.json();
 
-  if (g.is_correct) APP.streak += 1; else APP.streak = 0;
+  if (g.is_correct) {
+    APP.streak += 1;
+    APP.dotStates[APP.idx] = "correct";
+    showStreakToast(APP.streak);
+  } else {
+    APP.streak = 0;
+    APP.dotStates[APP.idx] = timedOut ? "timeout" : "wrong";
+  }
+  renderProgressDots();
+
+  const streakEl = document.getElementById('qb-streak-badge');
+  if (!APP.timedTestMode && APP.streak >= 3) {
+    streakEl.textContent = `${APP.streak} Streak`;
+    streakEl.classList.remove('hidden');
+  } else {
+    streakEl.classList.add('hidden');
+  }
 
   const sys = q.system_slug;
   if (!APP.fsrs[sys]) APP.fsrs[sys] = {};
@@ -1110,13 +1176,28 @@ async function submitTutorAnswer(timedOut = false) {
     return;
   }
 
+  // FULL-CARD GREEN / RED OPTION FILL
   for (const k of ["A", "B", "C", "D"]) {
     const row = document.getElementById('opt-row-' + k);
+    const badge = document.getElementById('opt-badge-' + k);
+    const txt = document.getElementById('opt-txt-' + k);
     if (!row) continue;
     const pct = document.getElementById('opt-pct-' + k);
     if (pct && g.option_pcts) pct.textContent = `${g.option_pcts[k]}%`;
-    if (k === g.correct_key) row.classList.add('border-emerald-500', 'bg-emerald-500/15');
-    else if (k === APP.selKey && !g.is_correct) row.classList.add('border-rose-500', 'bg-rose-500/15');
+
+    if (k === g.correct_key) {
+      row.className = "flex items-center justify-between gap-3 p-3.5 rounded-xl border-2 border-emerald-400 bg-emerald-600/35 text-white transition shadow-md";
+      if (badge) badge.className = "w-7 h-7 rounded-lg bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center shrink-0";
+      if (txt) txt.className = "text-sm text-white font-semibold";
+    } else if (k === APP.selKey && !g.is_correct) {
+      row.className = "flex items-center justify-between gap-3 p-3.5 rounded-xl border-2 border-rose-400 bg-rose-600/35 text-white transition shadow-md";
+      if (badge) badge.className = "w-7 h-7 rounded-lg bg-rose-500 text-white font-black text-xs flex items-center justify-center shrink-0";
+      if (txt) txt.className = "text-sm text-white font-semibold";
+    } else {
+      row.className = "flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-800 bg-slate-950/60 opacity-55 transition";
+      if (badge) badge.className = "w-7 h-7 rounded-lg bg-slate-800 text-slate-400 font-bold text-xs flex items-center justify-center shrink-0";
+      if (txt) txt.className = "text-sm text-slate-400";
+    }
   }
 
   document.getElementById('exp-peer-legend').textContent = g.pct_source === "live"
@@ -1152,7 +1233,6 @@ async function submitTutorAnswer(timedOut = false) {
     visWrap.classList.add('hidden');
   }
 
-  // Collapsed "Also Tested on This Topic" accordion
   const alsoWrap = document.getElementById('exp-also-wrap');
   alsoWrap.open = false;
   if (Array.isArray(g.also_tested) && g.also_tested.length) {
@@ -1173,7 +1253,13 @@ async function submitTutorAnswer(timedOut = false) {
   APP.activePearl = g.linked_pearl;
   document.getElementById('btn-open-pearl').classList.toggle('hidden', !g.linked_pearl);
   document.getElementById('exp-note-input').value = APP.fsrs[sys]?.[q.id]?.note || "";
-  document.getElementById('btn-next-q').textContent = (APP.idx === APP.qs.length - 1) ? "Finish Sprint & View Analysis" : "Next Question ->";
+
+  const nextLabel = (APP.idx === APP.qs.length - 1) ? "Finish Sprint & View Analysis" : "Next Question ->";
+  document.getElementById('btn-next-q').textContent = nextLabel;
+  const topNext = document.getElementById('btn-next-q-top');
+  topNext.textContent = nextLabel;
+  topNext.classList.remove('hidden');
+
   document.getElementById('qb-explanation').classList.remove('hidden');
 }
 
@@ -1206,12 +1292,12 @@ async function nextQuestion() {
   if (APP.idx < APP.qs.length - 1) {
     APP.idx += 1;
     renderTutorQuestion();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
   await finishSprintAndAnalyze(APP.timedTestMode ? "MODULE_TEST" : "TUTOR", document.getElementById('qb-system').value);
 }
 
-// Honest Practice Accuracy Standing Curve + Actionable Improvement Diagnosis
 async function finishSprintAndAnalyze(mode, refId) {
   clearInterval(APP.qTimer);
   const total = Math.max(1, APP.sessionAnswers.length);
@@ -1243,7 +1329,6 @@ async function finishSprintAndAnalyze(mode, refId) {
   document.getElementById('sum-score').textContent = `${rawScore} / ${total * 4}`;
   document.getElementById('sum-pace').textContent = `${avgSec}s`;
 
-  // Smooth practice standing band (honest relative standing, NOT a fake NBEMS rank from 10-15 Qs)
   const betterThan = Math.min(99, Math.max(5, Math.round(100 / (1 + Math.exp(-(accPct - 58) / 12)))));
   const zone = accPct >= 80 ? "Strong Exam-Ready Zone" : (accPct >= 65 ? "Competitive Zone" : "Building Foundation Zone");
   document.getElementById('sum-standing').textContent = `At ${accPct}% accuracy, you outperformed ~${betterThan}% of typical practice sprints (${zone}).`;
@@ -1279,7 +1364,8 @@ function drawAccuracyCurve(userAcc) {
 }
 
 function reattemptHideAnswers() {
-  APP.idx = 0; APP.streak = 0; APP.sessionAnswers = []; APP.sessionStart = Date.now();
+  APP.idx = 0; APP.dotStates = new Array(APP.qs.length).fill(null);
+  APP.streak = 0; APP.sessionAnswers = []; APP.sessionStart = Date.now();
   document.getElementById('qbank-summary').classList.add('hidden');
   document.getElementById('qbank-runner').classList.remove('hidden');
   renderTutorQuestion();
@@ -1293,7 +1379,7 @@ function exitRunner() {
   renderDashboardAndModules();
 }
 
-// ==================== STRICT NBEMS EXAM SIMULATOR (BATCH GRADED!) ====================
+// ==================== STRICT NBEMS EXAM SIMULATOR ====================
 async function startStrictExam(name, limit, seconds) {
   if (!APP.auth) { alert("Sign in with Google (100% Free) to take timed NBEMS simulated exams."); return; }
   const r = await fetch(`/api/questions?system=ALL&limit=${limit}`);
@@ -1376,7 +1462,7 @@ async function submitStrictExam() {
   await finishSprintAndAnalyze("STRICT_GT", APP.exName);
 }
 
-// ==================== NOTES & PEARLS (FORMATTED HTML TABLES!) ====================
+// ==================== NOTES & PEARLS ====================
 async function loadPearls() {
   const r = await fetch('/api/pearls');
   const d = await r.json();
