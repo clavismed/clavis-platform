@@ -1,17 +1,29 @@
 import os, re, sys, json, gzip, time, random, requests
 
+# Force instant live output in GitHub Actions logs (never looks stuck!)
+sys.stdout.reconfigure(line_buffering=True)
+
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip()
 TURSO_DB_URL = os.environ["TURSO_DATABASE_URL"].strip()
 TURSO_AUTH_TOKEN = os.environ["TURSO_AUTH_TOKEN"].strip()
 HTTP_URL = TURSO_DB_URL.replace("libsql://", "https://").rstrip("/") + "/v2/pipeline"
 TURSO_HEADERS = {"Authorization": f"Bearer {TURSO_AUTH_TOKEN}", "Content-Type": "application/json"}
 
-MCQS_PER_RUN = int(os.environ.get("MCQS_PER_RUN", "10"))
-PEARLS_PER_RUN = int(os.environ.get("PEARLS_PER_RUN", "2"))
+MCQS_PER_RUN = int(os.environ.get("MCQS_PER_RUN", "40"))
+PEARLS_PER_RUN = int(os.environ.get("PEARLS_PER_RUN", "5"))
+MCQ_BATCH_SIZE = 5
+PEARL_BATCH_SIZE = 5
 
-# Cross-model diversity on Google AI Studio Free Tier (auto-fallback if any model ID unavailable/throttled)
-AUTHOR_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
-JUDGE_MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+# Free-tier model pool (cross-model author + blind-judge diversity)
+MODEL_POOL = [
+    ("gemini-4-hydrogen", 13.0),
+    ("gemini-3.8-flash", 13.0),
+    ("gemini-3.6-flash", 13.0),
+    ("gemini-3.5-flash-lite", 5.0),
+]
+
+EXHAUSTED_MODELS = set()
+LAST_CALL_TS = {}
 
 def to_arg(v):
     if v is None: return {"type": "null"}
@@ -56,16 +68,43 @@ def parse_json_loose(text):
     t = re.sub(r"\s*```$", "", t)
     return json.loads(t)
 
-def call_gemini_json(prompt, model_list, temp=0.25):
-    last_err = None
-    for model in model_list:
+def get_ordered_models(avoid_model=None):
+    avail = [(m, gap) for m, gap in MODEL_POOL if m not in EXHAUSTED_MODELS]
+    if avoid_model and len(avail) > 1:
+        avail = [x for x in avail if x[0] != avoid_model] + [x for x in avail if x[0] == avoid_model]
+    return avail
+
+def call_gemini_json(prompt, temp=0.25, avoid_model=None):
+    candidates = get_ordered_models(avoid_model=avoid_model)
+    if not candidates:
+        raise RuntimeError("ALL_MODELS_EXHAUSTED_429")
+
+    last_err = "No models available"
+    for model, min_gap in candidates:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         body = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": temp, "responseMimeType": "application/json"}
         }
-        for attempt in range(3):
-            r = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"}, json=body, timeout=90)
+        for attempt in range(2):
+            # Smart RPM pacing: only sleep if the previous call to THIS model was too recent
+            elapsed = time.time() - LAST_CALL_TS.get(model, 0)
+            if elapsed < min_gap:
+                time.sleep(min_gap - elapsed)
+
+            LAST_CALL_TS[model] = time.time()
+            try:
+                r = requests.post(
+                    url,
+                    headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"},
+                    json=body,
+                    timeout=110
+                )
+            except Exception as net_err:
+                last_err = f"{model} network error: {net_err}"
+                time.sleep(3)
+                continue
+
             if r.status_code == 200:
                 data = r.json()
                 cands = data.get("candidates") or []
@@ -75,21 +114,35 @@ def call_gemini_json(prompt, model_list, temp=0.25):
                 txt = cands[0].get("content", {}).get("parts", [{}])[0].get("text", "")
                 try:
                     return parse_json_loose(txt), model
-                except Exception as e:
-                    last_err = f"{model} JSON parse error: {e}"
+                except Exception as pe:
+                    last_err = f"{model} JSON parse error: {pe}"
                     break
+
             elif r.status_code == 429:
-                wait_s = (15 * (2 ** attempt)) + random.uniform(1, 4)
-                print(f"  [429 Rate Limit on {model}] sleeping {wait_s:.1f}s...")
+                err_body = (r.text or "").lower()
+                # Daily quota hit: fail fast and retire this model for the rest of the run
+                if "perday" in err_body or "daily" in err_body or attempt == 1:
+                    print(f"  [QUOTA] {model} hit 429 limit -> switching to next model immediately.")
+                    EXHAUSTED_MODELS.add(model)
+                    last_err = f"{model} 429 exhausted"
+                    break
+                wait_s = 16 + random.uniform(1, 3)
+                print(f"  [RPM 429] {model} pausing {wait_s:.1f}s once before retry...")
                 time.sleep(wait_s)
-                last_err = f"{model} 429 quota"
-            elif r.status_code in (400, 404):
-                last_err = f"{model} HTTP {r.status_code}: {r.text[:160]}"
+                last_err = f"{model} 429 rpm"
+
+            elif r.status_code in (400, 403, 404):
+                print(f"  [SKIP MODEL] {model} HTTP {r.status_code}: {r.text[:140]}")
+                EXHAUSTED_MODELS.add(model)
+                last_err = f"{model} HTTP {r.status_code}"
                 break
             else:
                 last_err = f"{model} HTTP {r.status_code}"
-                time.sleep(5)
-    raise RuntimeError(f"All models failed: {last_err}")
+                time.sleep(4)
+
+    if len(EXHAUSTED_MODELS) >= len(MODEL_POOL):
+        raise RuntimeError("ALL_MODELS_EXHAUSTED_429")
+    raise RuntimeError(f"Batch call failed: {last_err}")
 
 def ngram_overlap(text_a, text_b, n=4):
     a_toks = re.findall(r'[a-z0-9]+', (text_a or '').lower())
@@ -102,7 +155,7 @@ def ngram_overlap(text_a, text_b, n=4):
 
 def format_snippets(snippets):
     if not snippets:
-        return "No textbook excerpt retrieved. Ground strictly in established 2025-2026 international surgical guidelines (ATLS 11th, NCCN, WSES, EAU, Baveno VII, ATA, AJCC 8th/9th) and DO NOT invent textbook page numbers."
+        return "No textbook excerpt retrieved. Ground strictly in 2025-2026 international surgical guidelines (ATLS 11th, NCCN, WSES, EAU, Baveno VII, ATA, AJCC 8th/9th) and DO NOT invent textbook page numbers."
     out = []
     for s in snippets:
         p_str = f"p. {s['page']}" if s.get('page') else "page unverified"
@@ -121,7 +174,6 @@ def sanitize_big3_refs(refs_dict, snippets):
         if k in ("Bailey_28th", "Sabiston_22nd", "Schwartz_11th"):
             if k not in {s["book"] for s in snippets}:
                 continue
-            # Strip any page number not present in retrieved SQLite context
             nums = re.findall(r'p\.?\s*(\d{1,4})', val)
             if nums and not any(n in allowed_pages.get(k, set()) for n in nums):
                 val = re.sub(r'\|\s*p\.?\s*\d{1,4}(?:-\d{1,4})?', '', val).strip()
@@ -130,152 +182,256 @@ def sanitize_big3_refs(refs_dict, snippets):
         clean["Guidelines"] = "Verified Surgical Consensus / Standard Guidelines"
     return clean
 
-def generate_and_verify_mcq(item):
-    snips_txt = format_snippets(item.get("big3_snippets", []))
-    author_prompt = f"""You are a senior Indian MCh Surgical Faculty examiner writing ONE 100% original, exit-level NEET SS Surgical Group clinical vignette MCQ.
+def process_mcq_batch(batch_items):
+    # STEP 1: AUTHOR 5 CLEAN-ROOM MCQS IN ONE API CALL
+    blocks = []
+    for idx, it in enumerate(batch_items, 1):
+        blocks.append(
+            f"--- ITEM {idx} (queue_key: {it['queue_key']}) ---\n"
+            f"System: {it['system_title']} ({it['system_slug']})\n"
+            f"Topic cue: {it['concept_clue']}\n"
+            f"Key angle: {it['answer_clue']}\n"
+            f"VERIFIED EXCERPTS:\n{format_snippets(it.get('big3_snippets', []))}"
+        )
 
-CONCEPT SIGNAL (for topic guidance only - DO NOT copy phrasing):
-System: {item['system_title']} ({item['system_slug']})
-Topic cue: {item['concept_clue']}
-Key angle: {item['answer_clue']}
+    author_prompt = f"""You are a senior Indian MCh Surgical Faculty examiner writing {len(batch_items)} completely original, exit-level NEET SS Surgical Group clinical vignette MCQs (one per item below).
 
-VERIFIED TEXTBOOK EXCERPTS (ground all numbers, cutoffs, and citations strictly in these excerpts when provided):
-{snips_txt}
+{chr(10).join(blocks)}
 
-STRICT AUTHORING RULES:
-1. Write a rich, realistic clinical vignette (50-110 words) testing clinical management, staging, or high-yield classification (NEVER write generic "All of the following are true EXCEPT" stems).
-2. Engineer 4 plausible options (keys A, B, C, D) where every distractor would be right in a slightly different clinical scenario.
-3. Plain text ONLY (no markdown asterisks) inside stem, options, pivot_clue, verdict_1line, and distractor_flips.
-4. Markdown tables/bullets + optional tags ([PYQ], [HIGH-REPEAT], [TRAP]) ARE encouraged inside visual_aid_md and also_tested.
-5. In visual_aid_md, include the COMPLETE exam criteria/table for the tested rule so no sibling question angle is missed.
-6. In big3_refs, ONLY cite books and page numbers explicitly present in the VERIFIED TEXTBOOK EXCERPTS above (or "Guidelines" for guideline-based items). Never invent page numbers.
-7. Never use em dashes.
+STRICT RULES FOR EVERY ITEM:
+1. Write a rich clinical vignette (50-110 words) testing surgical management, staging, or high-yield classification. NEVER write "All of the following are true EXCEPT" stems.
+2. Engineer 4 plausible options (keys A, B, C, D) where every distractor is right in a slightly different clinical scenario.
+3. Use plain text ONLY (no markdown asterisks) in stem, options, pivot_clue, verdict_1line, and distractor_flips.
+4. Use crisp Markdown tables/bullets and inline tags ([PYQ], [HIGH-REPEAT], [TRAP]) in visual_aid_md and also_tested. Include COMPLETE exam criteria in visual_aid_md.
+5. In big3_refs, ONLY cite books and page numbers explicitly shown in that item's VERIFIED EXCERPTS (or "Guidelines"). Never invent page numbers.
+6. Never use em dashes.
 
-Return ONLY valid JSON with these exact keys:
-{{
-  "subtopic": "Concise 2-5 word subtopic",
-  "difficulty": "MODERATE | HARD | TRAP",
-  "stem": "Original clinical vignette ending in a clear single-best-answer question",
-  "options": [{{"key":"A","text":"..."}},{{"key":"B","text":"..."}},{{"key":"C","text":"..."}},{{"key":"D","text":"..."}}],
-  "correct_key": "A | B | C | D",
-  "pivot_clue": "1 concise sentence identifying the exact vignette cue that decides the answer",
-  "verdict_1line": "1 concise sentence explaining why the correct option is mandatory",
-  "distractor_flips": {{"X":"Exact scenario where wrong option X becomes right", "Y":"...", "Z":"..."}},
-  "visual_aid_md": "Compact markdown comparison table, flowchart, or complete criteria list",
-  "also_tested": ["3 to 5 concise bullets of other high-yield exam triggers on this same disease"],
-  "big3_refs": {{"Bailey_28th": "Ch. ... | p. ...", "Guidelines": "..."}},
-  "textbook_nuance": "Optional concise nuance or null"
-}}"""
+Return ONLY a valid JSON array of {len(batch_items)} objects, each with these exact keys:
+[
+  {{
+    "queue_key": "exact queue_key from input",
+    "subtopic": "Concise 2-5 word subtopic",
+    "difficulty": "MODERATE | HARD | TRAP",
+    "stem": "Original clinical vignette ending in a clear single-best-answer question",
+    "options": [{{"key":"A","text":"..."}},{{"key":"B","text":"..."}},{{"key":"C","text":"..."}},{{"key":"D","text":"..."}}],
+    "correct_key": "A | B | C | D",
+    "pivot_clue": "1 concise sentence identifying the vignette cue deciding the answer",
+    "verdict_1line": "1 concise sentence stating why the correct option is mandatory",
+    "distractor_flips": {{"X":"Scenario where wrong option X becomes right", "Y":"...", "Z":"..."}},
+    "visual_aid_md": "Compact markdown comparison table, flowchart, or complete criteria list",
+    "also_tested": ["3 to 5 concise bullets of other high-yield exam triggers on this topic"],
+    "big3_refs": {{"Bailey_28th": "Ch. ... | p. ...", "Guidelines": "..."}},
+    "textbook_nuance": "Optional concise nuance or null"
+  }}
+]"""
 
-    draft, author_model = call_gemini_json(author_prompt, AUTHOR_MODELS, temp=0.3)
+    drafts_raw, author_model = call_gemini_json(author_prompt, temp=0.3)
+    if isinstance(drafts_raw, dict):
+        drafts_raw = drafts_raw.get("items") or drafts_raw.get("questions") or [drafts_raw]
 
-    # GATE 1: Hard programmatic validation
-    stem = str(draft.get("stem", "")).strip()
-    opts = draft.get("options", [])
-    ck = str(draft.get("correct_key", "")).upper().strip()
-    if len(stem.split()) < 30:
-        return False, "Stem too short (<30 words)", draft, author_model
-    if re.search(r'all of the following.*except', stem, re.I):
-        return False, "Generic EXCEPT stem rejected", draft, author_model
-    if not isinstance(opts, list) or len(opts) != 4 or {o.get("key") for o in opts} != {"A", "B", "C", "D"}:
-        return False, "Invalid options structure", draft, author_model
-    if ck not in {"A", "B", "C", "D"}:
-        return False, "Invalid correct_key", draft, author_model
+    item_map = {it["queue_key"]: it for it in batch_items}
+    gate1_passed = []
+    db_stmts = []
+    pub_cnt, quar_cnt = 0, 0
 
-    # Originality check (<15% 4-gram overlap)
-    raw_ref = f"{item.get('concept_clue','')} {item.get('answer_clue','')} " + " ".join(s['excerpt'] for s in item.get('big3_snippets', []))
-    ov = ngram_overlap(stem, raw_ref, n=4)
-    if ov >= 0.15:
-        return False, f"4-gram overlap too high ({ov:.2f})", draft, author_model
+    for d in (drafts_raw or []):
+        qk = str(d.get("queue_key", "")).strip()
+        if qk not in item_map:
+            continue
+        it = item_map[qk]
+        qid = f"CLV-AUTO-{qk.replace('MCQ_', '').replace('_', '-')}"[:38]
 
-    flips = draft.get("distractor_flips", {})
-    wrong_keys = [k for k in ["A", "B", "C", "D"] if k != ck]
-    if not isinstance(flips, dict) or not all(k in flips and len(str(flips[k]).strip()) > 10 for k in wrong_keys):
-        return False, "Missing distractor flips for all 3 wrong options", draft, author_model
+        stem = str(d.get("stem", "")).strip()
+        opts = d.get("options", [])
+        ck = str(d.get("correct_key", "")).upper().strip()
+        flips = d.get("distractor_flips", {})
+        raw_ref = f"{it.get('concept_clue','')} {it.get('answer_clue','')} " + " ".join(s['excerpt'] for s in it.get('big3_snippets', []))
 
-    # GATE 2: Independent Blind-Solver Verification (Receives NO answer key!)
-    opts_str = "\n".join(f"{o['key']}. {o['text']}" for o in opts)
-    judge_prompt = f"""You are an independent, skeptical senior surgical board examiner auditing a newly written NEET SS Surgical Group MCQ.
-Solve the question BLIND from first principles using the reference excerpts and 2025-2026 surgical standards.
+        fail_reason = None
+        if len(stem.split()) < 30:
+            fail_reason = "Stem too short (<30 words)"
+        elif re.search(r'all of the following.*except', stem, re.I):
+            fail_reason = "Generic EXCEPT stem rejected"
+        elif not isinstance(opts, list) or len(opts) != 4 or {o.get("key") for o in opts} != {"A", "B", "C", "D"}:
+            fail_reason = "Invalid options structure"
+        elif ck not in {"A", "B", "C", "D"}:
+            fail_reason = "Invalid correct_key"
+        elif ngram_overlap(stem, raw_ref, n=4) >= 0.15:
+            fail_reason = "4-gram overlap >= 15%"
+        else:
+            wrong_keys = [k for k in ["A", "B", "C", "D"] if k != ck]
+            if not isinstance(flips, dict) or not all(k in flips and len(str(flips[k]).strip()) > 10 for k in wrong_keys):
+                fail_reason = "Missing distractor flips"
 
-QUESTION STEM:
-{stem}
+        if fail_reason:
+            db_stmts.append((
+                "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
+                [qk, "MCQ", "QUARANTINED", qid, author_model, f"Gate1: {fail_reason}", json.dumps(d)[:8000]]
+            ))
+            quar_cnt += 1
+            print(f"  [QUARANTINED G1] {qk}: {fail_reason}")
+        else:
+            gate1_passed.append((it, d, qid))
 
-OPTIONS:
-{opts_str}
+    # STEP 2: BLIND-SOLVER JUDGE FOR ALL PASSED ITEMS IN ONE CROSS-MODEL CALL
+    if gate1_passed:
+        judge_blocks = []
+        for idx, (it, d, _) in enumerate(gate1_passed, 1):
+            opts_str = "\n".join(f"{o['key']}. {o['text']}" for o in d["options"])
+            judge_blocks.append(
+                f"--- CASE {idx} (queue_key: {it['queue_key']}) ---\n"
+                f"STEM: {d['stem']}\nOPTIONS:\n{opts_str}\n"
+                f"EXCERPTS:\n{format_snippets(it.get('big3_snippets', []))}"
+            )
 
-REFERENCE EXCERPTS:
-{snips_txt}
+        judge_prompt = f"""You are an independent, skeptical senior surgical board examiner auditing {len(gate1_passed)} newly written NEET SS MCQs.
+Solve EACH question completely BLIND from first principles using the reference excerpts and 2025-2026 surgical standards.
 
-Evaluate strictly:
-1. Pick the single best answer key (A, B, C, or D).
-2. Rate your confidence (HIGH, MEDIUM, or LOW).
-3. Set has_flaw to true if two options are equally defensible, the stem contradicts clinical reality, math is wrong, or an outdated guideline (pre-ATLS 11th / pre-TG18 / outdated staging) is used.
-4. Set grounded_ok to false if any number/cutoff contradicts the reference excerpts.
+{chr(10).join(judge_blocks)}
 
-Return ONLY valid JSON:
-{{
-  "blind_answer": "A | B | C | D",
-  "confidence": "HIGH | MEDIUM | LOW",
-  "has_flaw": false,
-  "grounded_ok": true,
-  "flaw_note": "Brief reason if flaw exists, else empty string"
-}}"""
+For EACH case, return ONLY a JSON array of objects:
+[
+  {{
+    "queue_key": "exact queue_key",
+    "blind_answer": "A | B | C | D",
+    "confidence": "HIGH | MEDIUM | LOW",
+    "has_flaw": false,
+    "grounded_ok": true,
+    "flaw_note": "Brief reason if flawed or ungrounded, else empty string"
+  }}
+]"""
 
-    time.sleep(4) # gentle RPM pacing on free tier
-    verdict, judge_model = call_gemini_json(judge_prompt, JUDGE_MODELS, temp=0.1)
+        verdicts_raw, judge_model = call_gemini_json(judge_prompt, temp=0.1, avoid_model=author_model)
+        if isinstance(verdicts_raw, dict):
+            verdicts_raw = verdicts_raw.get("results") or verdicts_raw.get("verdicts") or [verdicts_raw]
+        v_map = {str(v.get("queue_key", "")).strip(): v for v in (verdicts_raw or [])}
 
-    b_ans = str(verdict.get("blind_answer", "")).upper().strip()
-    conf = str(verdict.get("confidence", "")).upper().strip()
-    has_flaw = bool(verdict.get("has_flaw", True))
-    grounded_ok = bool(verdict.get("grounded_ok", False))
-    flaw_note = str(verdict.get("flaw_note", "")).strip()
+        q_cols = [
+            "id","exam_family","specialty_group","system_slug","subtopic","pool_type","gt_id","gt_section",
+            "yield_tier","source_origin","pyq_tag","difficulty","stem","options_json","correct_key",
+            "pivot_clue","verdict_1line","distractor_flips_json","visual_aid_md","also_tested_json",
+            "big3_refs_json","textbook_nuance","linked_pearl_id"
+        ]
 
-    if b_ans != ck or conf != "HIGH" or has_flaw or not grounded_ok:
-        reason = f"BlindJudge({judge_model}) mismatch/flag: author={ck}, blind={b_ans}, conf={conf}, flaw={has_flaw}, grounded={grounded_ok} | {flaw_note}"
-        return False, reason, draft, f"{author_model}+{judge_model}"
+        for it, d, qid in gate1_passed:
+            qk = it["queue_key"]
+            v = v_map.get(qk) or {}
+            ck = str(d["correct_key"]).upper().strip()
+            b_ans = str(v.get("blind_answer", "")).upper().strip()
+            conf = str(v.get("confidence", "")).upper().strip()
+            has_flaw = bool(v.get("has_flaw", True))
+            grounded_ok = bool(v.get("grounded_ok", False))
+            flaw_note = str(v.get("flaw_note", "")).strip()
+            models_str = f"{author_model}+{judge_model}"
 
-    # Clean citations against retrieved pages
-    draft["big3_refs"] = sanitize_big3_refs(draft.get("big3_refs", {}), item.get("big3_snippets", []))
-    return True, "VERIFIED_BLIND_PASS", draft, f"{author_model}+{judge_model}"
+            if b_ans == ck and conf == "HIGH" and not has_flaw and grounded_ok:
+                clean_refs = sanitize_big3_refs(d.get("big3_refs", {}), it.get("big3_snippets", []))
+                q_vals = [
+                    qid, "NEET_SS", "SURGICAL", it["system_slug"],
+                    str(d.get("subtopic", "Surgical Core"))[:80], "QBANK_CORE", None, None,
+                    it.get("yield_tier", "T2_CONSENSUS"), it.get("source_origin", "BIG_3_TEXTBOOK"),
+                    "NEET SS PYQ Core" if it.get("is_pyq") else None,
+                    str(d.get("difficulty", "MODERATE")).upper(),
+                    d["stem"], json.dumps(d["options"]), ck,
+                    d["pivot_clue"], d["verdict_1line"],
+                    json.dumps(d["distractor_flips"]), d.get("visual_aid_md"),
+                    json.dumps(d.get("also_tested", [])), json.dumps(clean_refs),
+                    d.get("textbook_nuance"), None
+                ]
+                db_stmts.append((f"INSERT OR REPLACE INTO questions ({','.join(q_cols)}) VALUES ({','.join(['?']*len(q_cols))})", q_vals))
+                db_stmts.append((
+                    "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
+                    [qk, "MCQ", "PUBLISHED", qid, models_str, "VERIFIED_BLIND_PASS", None]
+                ))
+                pub_cnt += 1
+                print(f"  [PUBLISHED] {qid} ({it['system_slug']}) via {models_str}")
+            else:
+                reason = f"BlindJudge({judge_model}): author={ck}, blind={b_ans}, conf={conf}, flaw={has_flaw}, grounded={grounded_ok} | {flaw_note}"
+                db_stmts.append((
+                    "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
+                    [qk, "MCQ", "QUARANTINED", qid, models_str, reason[:400], json.dumps(d)[:8000]]
+                ))
+                quar_cnt += 1
+                print(f"  [QUARANTINED G2] {qk}: {reason[:120]}")
 
-def generate_and_verify_pearl(item):
-    snips_txt = format_snippets(item.get("big3_snippets", []))
-    prompt = f"""You are a senior surgical faculty editor authoring ONE ultra-high-yield Clavis Revision Note & Comparison Table for NEET SS Surgical Group.
+    if db_stmts:
+        turso_exec(db_stmts)
+    return pub_cnt, quar_cnt
 
-TOPIC: {item['title_seed']}
-SYSTEM: {item['system_slug']}
+def process_pearl_batch(batch_items):
+    blocks = []
+    for idx, it in enumerate(batch_items, 1):
+        blocks.append(
+            f"--- NOTE {idx} (queue_key: {it['queue_key']}) ---\n"
+            f"System: {it['system_slug']}\nTopic: {it['title_seed']}\n"
+            f"VERIFIED EXCERPTS:\n{format_snippets(it.get('big3_snippets', []))}"
+        )
 
-VERIFIED TEXTBOOK EXCERPTS:
-{snips_txt}
+    prompt = f"""You are a senior surgical faculty editor authoring {len(batch_items)} ultra-high-yield Clavis Revision Notes & Comparison Tables for NEET SS Surgical Group.
 
-RULES:
+{chr(10).join(blocks)}
+
+RULES FOR EVERY NOTE:
 1. 100% original clean-room wording (zero verbatim copying). Never use em dashes.
-2. Structure cleanly with:
-   - ### 1-Minute Core Rules (concise bullets)
-   - A crisp Markdown comparison table (| Col 1 | Col 2 | ...) or decision flowchart
-   - Visual badges inline where appropriate: [PYQ], [HIGH-REPEAT], [TRAP], [DEEP]
-3. Cite ONLY verified books/pages from the excerpts above (or Guidelines).
+2. Include ### 1-Minute Core Rules (bullets), a crisp Markdown comparison table (| Col 1 | Col 2 | ...) or flowchart, and inline tags ([PYQ], [HIGH-REPEAT], [TRAP], [DEEP]).
+3. Cite ONLY verified books/pages from that note's excerpts (or Guidelines).
 
-Return ONLY valid JSON:
-{{
-  "title": "Clean concise title (max 85 chars)",
-  "pearl_type": "COMPARISON_TABLE | FLOWCHART | PEARL",
-  "summary_md": "Full formatted markdown note (200-420 words)",
-  "big3_citations": {{"Bailey_28th": "...", "Guidelines": "..."}}
-}}"""
-    draft, m_used = call_gemini_json(prompt, AUTHOR_MODELS, temp=0.25)
-    summary = str(draft.get("summary_md", "")).strip()
-    title = str(draft.get("title", "")).strip()
-    if len(summary.split()) < 60 or not title:
-        return False, "Note too short or missing title", draft, m_used
-    draft["big3_citations"] = sanitize_big3_refs(draft.get("big3_citations", {}), item.get("big3_snippets", []))
-    return True, "VERIFIED_NOTE", draft, m_used
+Return ONLY a valid JSON array of {len(batch_items)} objects:
+[
+  {{
+    "queue_key": "exact queue_key",
+    "title": "Concise title (max 85 chars)",
+    "pearl_type": "COMPARISON_TABLE | FLOWCHART | PEARL",
+    "summary_md": "Full formatted markdown note (200-400 words)",
+    "big3_citations": {{"Bailey_28th": "...", "Guidelines": "..."}}
+  }}
+]"""
+
+    drafts_raw, m_used = call_gemini_json(prompt, temp=0.25)
+    if isinstance(drafts_raw, dict):
+        drafts_raw = drafts_raw.get("notes") or drafts_raw.get("pearls") or [drafts_raw]
+
+    item_map = {it["queue_key"]: it for it in batch_items}
+    db_stmts = []
+    pub_p = 0
+
+    for d in (drafts_raw or []):
+        qk = str(d.get("queue_key", "")).strip()
+        if qk not in item_map:
+            continue
+        it = item_map[qk]
+        pid = f"pearl_auto_{qk.lower()}"[:42]
+        summary = str(d.get("summary_md", "")).strip()
+        title = str(d.get("title", "")).strip()
+        if len(summary.split()) < 60 or not title:
+            db_stmts.append((
+                "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
+                [qk, "PEARL", "QUARANTINED", pid, m_used, "Note too short or missing title", json.dumps(d)[:8000]]
+            ))
+            continue
+        clean_refs = sanitize_big3_refs(d.get("big3_citations", {}), it.get("big3_snippets", []))
+        db_stmts.append((
+            """INSERT OR REPLACE INTO pearls_notes
+               (id, exam_family, specialty_group, system_slug, title, pearl_type, summary_md, svg_asset_path, big3_citations_json)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            [pid, "NEET_SS", "SURGICAL", it["system_slug"], title[:95],
+             d.get("pearl_type", "COMPARISON_TABLE"), summary, None, json.dumps(clean_refs)]
+        ))
+        db_stmts.append((
+            "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
+            [qk, "PEARL", "PUBLISHED", pid, m_used, "VERIFIED_NOTE", None]
+        ))
+        pub_p += 1
+        print(f"  [PUBLISHED NOTE] {pid}: {title[:65]} via {m_used}")
+
+    if db_stmts:
+        turso_exec(db_stmts)
+    return pub_p
 
 def main():
     ensure_factory_table()
     done_keys = get_done_keys()
-    print(f"[CLAVIS FACTORY] Loaded {len(done_keys)} previously processed items from Turso.")
+    print(f"[CLAVIS FACTORY v2 - 5X BATCH ENGINE] Already processed: {len(done_keys)} items.")
 
     with gzip.open("factory/queue_mcqs.json.gz", "rt", encoding="utf-8") as f:
         mcq_q = json.load(f)
@@ -284,88 +440,34 @@ def main():
 
     pending_mcqs = [x for x in mcq_q if x["queue_key"] not in done_keys][:MCQS_PER_RUN]
     pending_pearls = [x for x in pearl_q if x["queue_key"] not in done_keys][:PEARLS_PER_RUN]
-    print(f"[CLAVIS FACTORY] Queueing this run: {len(pending_mcqs)} MCQs + {len(pending_pearls)} Notes/Pearls.")
+    print(f"[QUEUE] Processing {len(pending_mcqs)} MCQs (batches of {MCQ_BATCH_SIZE}) + {len(pending_pearls)} Notes.")
 
-    pub_m, quar_m, pub_p = 0, 0, 0
+    tot_pub_m, tot_quar_m, tot_pub_p = 0, 0, 0
 
-    for item in pending_mcqs:
-        qk = item["queue_key"]
-        print(f"Processing {qk} ({item['system_slug']})...")
+    for i in range(0, len(pending_mcqs), MCQ_BATCH_SIZE):
+        chunk = pending_mcqs[i:i + MCQ_BATCH_SIZE]
+        print(f"\n[MCQ BATCH {i//MCQ_BATCH_SIZE + 1}] Processing {len(chunk)} items...")
         try:
-            ok, reason, draft, models = generate_and_verify_mcq(item)
-            qid = f"CLV-AUTO-{qk.replace('MCQ_', '').replace('_', '-')}"[:38]
-            if ok:
-                q_cols = [
-                    "id","exam_family","specialty_group","system_slug","subtopic","pool_type","gt_id","gt_section",
-                    "yield_tier","source_origin","pyq_tag","difficulty","stem","options_json","correct_key",
-                    "pivot_clue","verdict_1line","distractor_flips_json","visual_aid_md","also_tested_json",
-                    "big3_refs_json","textbook_nuance","linked_pearl_id"
-                ]
-                q_vals = [
-                    qid, "NEET_SS", "SURGICAL", item["system_slug"],
-                    str(draft.get("subtopic", "Surgical Core"))[:80], "QBANK_CORE", None, None,
-                    item.get("yield_tier", "T2_CONSENSUS"), item.get("source_origin", "BIG_3_TEXTBOOK"),
-                    "NEET SS PYQ Core" if item.get("is_pyq") else None,
-                    str(draft.get("difficulty", "MODERATE")).upper(),
-                    draft["stem"], json.dumps(draft["options"]), draft["correct_key"],
-                    draft["pivot_clue"], draft["verdict_1line"],
-                    json.dumps(draft["distractor_flips"]), draft.get("visual_aid_md"),
-                    json.dumps(draft.get("also_tested", [])), json.dumps(draft["big3_refs"]),
-                    draft.get("textbook_nuance"), None
-                ]
-                turso_exec([
-                    (f"INSERT OR REPLACE INTO questions ({','.join(q_cols)}) VALUES ({','.join(['?']*len(q_cols))})", q_vals),
-                    ("INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
-                     [qk, "MCQ", "PUBLISHED", qid, models, reason, None])
-                ])
-                pub_m += 1
-                print(f"  [PUBLISHED] {qid} via {models}")
-            else:
-                turso_exec([(
-                    "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
-                    [qk, "MCQ", "QUARANTINED", qid, models, reason[:400], json.dumps(draft)[:8000]]
-                )])
-                quar_m += 1
-                print(f"  [QUARANTINED] {qk}: {reason[:120]}")
+            p_c, q_c = process_mcq_batch(chunk)
+            tot_pub_m += p_c
+            tot_quar_m += q_c
         except Exception as e:
-            err_s = str(e)
-            print(f"  [STOP/DEFER] {qk}: {err_s[:180]}")
-            if "429" in err_s:
-                print("Daily or per-minute quota reached. Exiting cleanly so next scheduled run resumes automatically.")
+            print(f"  [BATCH STOP] {str(e)[:180]}")
+            if "ALL_MODELS_EXHAUSTED_429" in str(e):
+                print("All free-tier models reached daily quota. Exiting fast to save GitHub Actions minutes.")
                 break
-        time.sleep(6)
 
-    for item in pending_pearls:
-        qk = item["queue_key"]
-        print(f"Processing Note {qk} ({item['system_slug']})...")
-        try:
-            ok, reason, draft, m_used = generate_and_verify_pearl(item)
-            pid = f"pearl_auto_{qk.lower()}"[:42]
-            if ok:
-                turso_exec([
-                    ("""INSERT OR REPLACE INTO pearls_notes
-                        (id, exam_family, specialty_group, system_slug, title, pearl_type, summary_md, svg_asset_path, big3_citations_json)
-                        VALUES (?,?,?,?,?,?,?,?,?)""",
-                     [pid, "NEET_SS", "SURGICAL", item["system_slug"], draft["title"][:95],
-                      draft.get("pearl_type", "COMPARISON_TABLE"), draft["summary_md"], None,
-                      json.dumps(draft["big3_citations"])]),
-                    ("INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
-                     [qk, "PEARL", "PUBLISHED", pid, m_used, reason, None])
-                ])
-                pub_p += 1
-                print(f"  [PUBLISHED NOTE] {pid}: {draft['title'][:60]}")
-            else:
-                turso_exec([(
-                    "INSERT OR REPLACE INTO factory_log (queue_key, item_type, status, generated_id, model_used, reason, payload_json) VALUES (?,?,?,?,?,?,?)",
-                    [qk, "PEARL", "QUARANTINED", pid, m_used, reason[:400], json.dumps(draft)[:8000]]
-                )])
-        except Exception as e:
-            print(f"  [DEFER NOTE] {qk}: {str(e)[:150]}")
-            if "429" in str(e):
+    if len(EXHAUSTED_MODELS) < len(MODEL_POOL):
+        for i in range(0, len(pending_pearls), PEARL_BATCH_SIZE):
+            chunk = pending_pearls[i:i + PEARL_BATCH_SIZE]
+            print(f"\n[NOTE BATCH {i//PEARL_BATCH_SIZE + 1}] Processing {len(chunk)} notes...")
+            try:
+                tot_pub_p += process_pearl_batch(chunk)
+            except Exception as e:
+                print(f"  [NOTE STOP] {str(e)[:180]}")
                 break
-        time.sleep(6)
 
-    print(f"\n[RUN COMPLETE] Published MCQs: {pub_m} | Quarantined for Review: {quar_m} | Published Notes: {pub_p}")
+    print(f"\n[RUN COMPLETE] Published MCQs: {tot_pub_m} | Quarantined: {tot_quar_m} | Published Notes: {tot_pub_p}")
 
 if __name__ == "__main__":
     main()
