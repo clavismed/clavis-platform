@@ -599,22 +599,33 @@ Return ONLY valid JSON: {{"items": [ ...same MCQ JSON schema with exact queue_ke
         if db_stmts: turso_exec(db_stmts)
     return pub_cnt, quar_cnt
 
+def load_queue_file(base_path):
+    for p in (f"{base_path}.json", f"{base_path}.json.gz"):
+        if os.path.exists(p):
+            with open(p, "rb") as fb:
+                magic = fb.read(2)
+            if magic == b"\x1f\x8b":
+                with gzip.open(p, "rt", encoding="utf-8") as f:
+                    return json.load(f), p
+            with open(p, "r", encoding="utf-8") as f:
+                return json.load(f), p
+    return [], None
+
 def main():
     ensure_schema()
     done_keys, pearls_catalog, existing_rules = load_turso_state()
+    book_q, book_src = load_queue_file("factory/queue_book_notes")
+    mcq_q, mcq_src = load_queue_file("factory/queue_mcqs")
     active_provs = sorted({m["provider"] for m in PROVIDER_POOL})
     print(f"[CLAVIS FACTORY v3.3] Providers: {active_provs} ({len(PROVIDER_POOL)} models) | Done: {len(done_keys)} | Library: {len(pearls_catalog)}")
+    print(f"[QUEUES] Books: {book_src} ({len(book_q)}) | MCQs: {mcq_src} ({len(mcq_q)})")
 
     pub_notes = 0
-    if os.path.exists("factory/queue_book_notes.json.gz"):
-        with gzip.open("factory/queue_book_notes.json.gz", "rt", encoding="utf-8") as f:
-            book_q = json.load(f)
+    if book_q:
         pending_ch = [c for c in book_q if c["queue_key"] not in done_keys][:NOTES_PER_RUN]
         if pending_ch:
             pub_notes = process_book_chapters(pending_ch, pearls_catalog)
 
-    with gzip.open("factory/queue_mcqs.json.gz", "rt", encoding="utf-8") as f:
-        mcq_q = json.load(f)
     pending_mcqs = [x for x in mcq_q if x["queue_key"] not in done_keys][:MCQS_PER_RUN]
 
     tot_pub_m, tot_quar_m = 0, 0
