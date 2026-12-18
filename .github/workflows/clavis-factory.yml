@@ -2,17 +2,17 @@ name: Clavis Automated Content Factory
 
 on:
   schedule:
-    - cron: '0 * * * *'
+    - cron: '0 */2 * * *'
   workflow_dispatch:
     inputs:
       mcqs_per_run:
-        description: 'MCQs to process this run (batches of 2)'
+        description: 'MCQs to process this run'
         required: false
-        default: '36'
-      pearls_per_run:
-        description: 'Verified Notes/Pearls to process this run'
+        default: '20'
+      notes_per_run:
+        description: 'Book Chapters to process this run'
         required: false
-        default: '4'
+        default: '2'
 
 concurrency:
   group: clavis-content-factory
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   build-and-verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - name: Checkout Private Repo
         uses: actions/checkout@v4
@@ -34,14 +34,15 @@ jobs:
       - name: Install Requests
         run: pip install --quiet requests
 
-      - name: Run Multi-Provider 3-Gate Content Factory (v3.0)
+      - name: Run Verified Content Factory (v3.3)
         env:
           PYTHONUNBUFFERED: '1'
+          MAX_RUN_SECONDS: '300'
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-          MCQS_PER_RUN: ${{ github.event.inputs.mcqs_per_run || '36' }}
-          PEARLS_PER_RUN: ${{ github.event.inputs.pearls_per_run || '4' }}
+          MCQS_PER_RUN: ${{ github.event.inputs.mcqs_per_run || '20' }}
+          NOTES_PER_RUN: ${{ github.event.inputs.notes_per_run || '2' }}
         run: python -u factory/run_factory.py
