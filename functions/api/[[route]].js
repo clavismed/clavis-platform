@@ -1,8 +1,13 @@
-// Clavis API v1.4 - Hardened Auth, Unseen-First Routing, Stem Previews, Separate Pearls/Notes
+// Clavis API v1.5 - Auth-Gated Pearls/Notes, Forensic Leak Watermark, ID Search, Security Audit
 function jsonResp(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...extraHeaders }
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      ...extraHeaders
+    }
   });
 }
 
@@ -118,12 +123,44 @@ function shuffleArr(arr) {
   return arr;
 }
 
-function stripQuestionSecret(q) {
+// Invisible Forensic Watermark (Traces leaked text back to exact user_id)
+function encodeZeroWidth(uid) {
+  let bits = "";
+  for (let i = 0; i < uid.length; i++) bits += uid.charCodeAt(i).toString(2).padStart(8, "0");
+  return "\u200D\uFEFF" + bits.replace(/0/g, "\u200B").replace(/1/g, "\u200C") + "\uFEFF\u200D";
+}
+
+function injectWatermark(text, uid) {
+  if (!text || !uid) return text;
+  const tag = encodeZeroWidth(uid);
+  const idx = text.indexOf(" ", 4);
+  return idx > 3 ? (text.slice(0, idx) + tag + text.slice(idx)) : (text + tag);
+}
+
+function injectMarkdownWatermark(md, uid) {
+  if (!md || !uid) return md;
+  const tag = encodeZeroWidth(uid);
+  const lines = String(md).split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (t.length > 12 && !t.startsWith("|") && !t.startsWith("#") && !t.startsWith("!")) {
+      const sp = lines[i].indexOf(" ", 6);
+      if (sp > 5) {
+        lines[i] = lines[i].slice(0, sp) + tag + lines[i].slice(sp);
+        return lines.join("\n");
+      }
+    }
+  }
+  return md;
+}
+
+function stripQuestionSecret(q, uid = null) {
   return {
     id: q.id, exam_family: q.exam_family, specialty_group: q.specialty_group,
     system_slug: q.system_slug, subtopic: q.subtopic, pool_type: q.pool_type,
     yield_tier: q.yield_tier, source_origin: q.source_origin, pyq_tag: q.pyq_tag,
-    difficulty: q.difficulty, stem: q.stem, options: safeJsonParse(q.options_json, []),
+    difficulty: q.difficulty, stem: uid ? injectWatermark(q.stem, uid) : q.stem,
+    options: safeJsonParse(q.options_json, []),
     image_url: q.image_url, image_license: q.image_license, image_attribution: q.image_attribution,
     guideline_version: q.guideline_version
   };
@@ -158,7 +195,7 @@ export async function onRequest(context) {
       const [counts] = await tursoPipeline(env, [{
         sql: "SELECT (SELECT count(*) FROM questions) AS q_cnt, (SELECT count(*) FROM pearls_notes WHERE COALESCE(content_kind,'PEARL')='PEARL') AS p_cnt, (SELECT count(*) FROM pearls_notes WHERE content_kind='NOTE') AS n_cnt"
       }]);
-      return jsonResp({ ok: true, brand: "Clavis", version: "1.4", ...counts[0] });
+      return jsonResp({ ok: true, brand: "Clavis", version: "1.5", ...counts[0] });
     }
 
     if (path === "/api/auth/login" && method === "GET") {
@@ -236,7 +273,6 @@ export async function onRequest(context) {
         { sql: "SELECT system_slug, fsrs_cards_json FROM user_fsrs_buckets WHERE user_id = ?", args: [user.id] }
       ]);
 
-      // Fetch real question stems & subtopics for Revision Log cards
       const previewIds = new Set();
       for (const row of fsrsRows) {
         const cards = safeJsonParse(row.fsrs_cards_json, {});
@@ -248,10 +284,7 @@ export async function onRequest(context) {
       if (previewIds.size > 0) {
         const idArr = [...previewIds];
         const ph = idArr.map(() => "?").join(",");
-        const [pRows] = await tursoPipeline(env, [{
-          sql: `SELECT id, subtopic, stem FROM questions WHERE id IN (${ph})`,
-          args: idArr
-        }]);
+        const [pRows] = await tursoPipeline(env, [{ sql: `SELECT id, subtopic, stem FROM questions WHERE id IN (${ph})`, args: idArr }]);
         for (const r of pRows) questionPreviews[r.id] = { subtopic: r.subtopic || "", stem: r.stem || "" };
       }
 
@@ -261,7 +294,7 @@ export async function onRequest(context) {
           id: user.id, alias: user.display_alias, email_masked: user.email.replace(/(.{2}).+(@.+)/, "$1***$2"),
           exam_family: user.exam_family || "NEET_SS", specialty_group: user.specialty_group || "SURGICAL",
           target_year: user.target_year, career_stage: user.career_stage,
-          needs_consent: !user.dpdp_consent_at, whatsapp_saved: Boolean(user.whatsapp_optin)
+          needs_consent: !user.dpdp_consent_at
         },
         catalog, recent_batches: batches, fsrs_buckets: fsrsRows, question_previews: questionPreviews
       });
@@ -271,47 +304,24 @@ export async function onRequest(context) {
       const user = await getAuthUser(request, env);
       if (!user) return jsonResp({ error: "Login required" }, 401);
       const body = await request.json();
-      if (!user.dpdp_consent_at && !body.dpdp_confirmed) return jsonResp({ error: "18+ & DPDP consent required" }, 400);
+      if (!user.dpdp_consent_at && !body.dpdp_confirmed) return jsonResp({ error: "18+ & Terms consent required" }, 400);
       const consentTs = user.dpdp_consent_at || new Date().toISOString();
       const targetYear = Number(body.target_year) || user.target_year || 2027;
       const stage = String(body.career_stage || user.career_stage || "MS_RESIDENT").slice(0, 30);
       const examFam = String(body.exam_family || user.exam_family || "NEET_SS").slice(0, 30);
       const specGrp = String(body.specialty_group || user.specialty_group || "SURGICAL").slice(0, 30);
-      const wa = body.whatsapp_optin ? String(body.whatsapp_optin).replace(/[^0-9+]/g, "").slice(0, 16) : user.whatsapp_optin;
       await tursoPipeline(env, [{
-        sql: "UPDATE users SET dpdp_consent_at = ?, target_year = ?, career_stage = ?, exam_family = ?, specialty_group = ?, whatsapp_optin = ? WHERE id = ?",
-        args: [consentTs, targetYear, stage, examFam, specGrp, wa, user.id]
+        sql: "UPDATE users SET dpdp_consent_at = ?, target_year = ?, career_stage = ?, exam_family = ?, specialty_group = ? WHERE id = ?",
+        args: [consentTs, targetYear, stage, examFam, specGrp, user.id]
       }]);
       return jsonResp({ ok: true });
-    }
-
-    if (path === "/api/user/export" && method === "GET") {
-      const user = await getAuthUser(request, env);
-      if (!user) return jsonResp({ error: "Login required" }, 401);
-      const [batches, fsrs, mods] = await tursoPipeline(env, [
-        { sql: "SELECT * FROM session_batches WHERE user_id = ?", args: [user.id] },
-        { sql: "SELECT * FROM user_fsrs_buckets WHERE user_id = ?", args: [user.id] },
-        { sql: "SELECT id, title, created_at FROM custom_modules WHERE creator_id = ?", args: [user.id] },
-        { sql: "INSERT INTO audit_logs (user_id, event_type) VALUES (?, 'EXPORT_DATA')", args: [user.id] }
-      ]);
-      return jsonResp({ exported_at: new Date().toISOString(), profile: { alias: user.display_alias, email: user.email, exam_family: user.exam_family, specialty_group: user.specialty_group }, sessions: batches, revision_journal: fsrs, custom_modules: mods });
-    }
-
-    if (path === "/api/user/delete" && method === "POST") {
-      const user = await getAuthUser(request, env);
-      if (!user) return jsonResp({ error: "Login required" }, 401);
-      await tursoPipeline(env, [
-        { sql: "INSERT INTO audit_logs (user_id, event_type) VALUES (?, 'DELETE_ACCOUNT')", args: [user.id] },
-        { sql: "DELETE FROM users WHERE id = ?", args: [user.id] }
-      ]);
-      return jsonResp({ ok: true, deleted: true }, 200, { "Set-Cookie": "clavis_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0" });
     }
 
     if (path === "/api/sample" && method === "GET") {
       const [qs] = await tursoPipeline(env, [{
         sql: "SELECT id, exam_family, specialty_group, system_slug, subtopic, pool_type, yield_tier, source_origin, pyq_tag, difficulty, stem, options_json, image_url, image_license, image_attribution, guideline_version FROM questions WHERE pool_type = 'QBANK_CORE' ORDER BY id LIMIT 3"
       }]);
-      return jsonResp({ sample: true, questions: qs.map(stripQuestionSecret) });
+      return jsonResp({ sample: true, questions: qs.map((q) => stripQuestionSecret(q, null)) });
     }
 
     if (path === "/api/questions" && method === "GET") {
@@ -331,11 +341,18 @@ export async function onRequest(context) {
       const tier = url.searchParams.get("tier") || "ALL";
       const imageOnly = url.searchParams.get("image_only") === "1";
       const customId = url.searchParams.get("custom_id");
+      const searchId = (url.searchParams.get("search_id") || "").trim();
       const qidsParam = url.searchParams.get("qids");
       const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 15, 1), 50);
 
       let rows = [];
-      if (qidsParam) {
+      if (searchId) {
+        const [qRows] = await tursoPipeline(env, [{
+          sql: "SELECT id, exam_family, specialty_group, system_slug, subtopic, pool_type, yield_tier, source_origin, pyq_tag, difficulty, stem, options_json, image_url, image_license, image_attribution, guideline_version FROM questions WHERE UPPER(id) LIKE UPPER(?) LIMIT 10",
+          args: [`%${searchId}%`]
+        }]);
+        rows = qRows;
+      } else if (qidsParam) {
         const qids = qidsParam.split(",").map(s => s.trim()).filter(Boolean).slice(0, 50);
         if (qids.length) {
           const ph = qids.map(() => "?").join(",");
@@ -385,7 +402,10 @@ export async function onRequest(context) {
         args: [curCount + rows.length, newStart, user.id]
       }]);
 
-      return jsonResp({ watermark: `${user.display_alias} · ${user.id.slice(-6)}`, questions: rows.map(stripQuestionSecret) });
+      return jsonResp({
+        watermark: `${user.display_alias} · ${user.id.slice(-6)} · © Clavis`,
+        questions: rows.map((q) => stripQuestionSecret(q, user.id))
+      });
     }
 
     if (path === "/api/grade" && method === "POST") {
@@ -394,8 +414,7 @@ export async function onRequest(context) {
       const user = await getAuthUser(request, env);
       if (!user) {
         const [pubRows] = await tursoPipeline(env, [{ sql: "SELECT id FROM questions WHERE pool_type = 'QBANK_CORE' ORDER BY id LIMIT 3" }]);
-        const pubIds = new Set(pubRows.map(r => r.id));
-        if (!pubIds.has(qid)) return jsonResp({ error: "Login required to view answer explanations." }, 401);
+        if (!new Set(pubRows.map(r => r.id)).has(qid)) return jsonResp({ error: "Login required to view answer explanations." }, 401);
       }
 
       const sel = body.selected_key ? String(body.selected_key).toUpperCase() : null;
@@ -419,16 +438,24 @@ export async function onRequest(context) {
         const res = await tursoPipeline(env, stmts);
         if (q.linked_pearl_id) {
           const pRows = sel ? res[1] : res[0];
-          if (pRows && pRows[0]) linkedPearl = { ...pRows[0], big3_citations: safeJsonParse(pRows[0].big3_citations_json, {}) };
+          if (pRows && pRows[0]) {
+            linkedPearl = {
+              ...pRows[0],
+              summary_md: user ? injectMarkdownWatermark(pRows[0].summary_md, user.id) : pRows[0].summary_md,
+              big3_citations: safeJsonParse(pRows[0].big3_citations_json, {})
+            };
+          }
         }
       }
 
       const { option_pcts, pct_source } = computeOptionPcts(q, optCounts, newTotal);
       return jsonResp({
         qid: q.id, is_correct: isCorrect, timed_out: timedOut, correct_key: q.correct_key,
-        pivot_clue: q.pivot_clue, verdict_1line: q.verdict_1line,
+        pivot_clue: q.pivot_clue,
+        verdict_1line: user ? injectWatermark(q.verdict_1line, user.id) : q.verdict_1line,
         distractor_flips: safeJsonParse(q.distractor_flips_json, {}),
-        visual_aid_md: q.visual_aid_md, also_tested: safeJsonParse(q.also_tested_json, []),
+        visual_aid_md: user ? injectMarkdownWatermark(q.visual_aid_md, user.id) : q.visual_aid_md,
+        also_tested: safeJsonParse(q.also_tested_json, []),
         big3_refs: safeJsonParse(q.big3_refs_json, {}), textbook_nuance: q.textbook_nuance,
         total_attempts: newTotal, option_pcts, pct_source, linked_pearl: linkedPearl
       });
@@ -506,17 +533,25 @@ export async function onRequest(context) {
       return jsonResp({ ok: true, batch_id: batchId });
     }
 
+    // AUTH-GATED & WATERMARKED PEARLS / NOTES (Zero public scraping)
     if (path === "/api/pearls" && method === "GET") {
       const user = await getAuthUser(request, env);
+      if (!user) return jsonResp({ authenticated: false, pearls: [] });
       const kind = (url.searchParams.get("kind") || "ALL").toUpperCase();
-      const lim = user ? 400 : 4;
       let sql = "SELECT id, system_slug, title, pearl_type, COALESCE(content_kind,'PEARL') AS content_kind, summary_md, big3_citations_json, guideline_version FROM pearls_notes";
       const args = [];
       if (kind === "PEARL" || kind === "NOTE") { sql += " WHERE COALESCE(content_kind,'PEARL') = ?"; args.push(kind); }
-      sql += " ORDER BY system_slug, id LIMIT ?";
-      args.push(lim);
+      sql += " ORDER BY system_slug, id LIMIT 400";
       const [rows] = await tursoPipeline(env, [{ sql, args }]);
-      return jsonResp({ authenticated: Boolean(user), pearls: rows.map((r) => ({ ...r, big3_citations: safeJsonParse(r.big3_citations_json, {}) })) });
+      return jsonResp({
+        authenticated: true,
+        watermark: `${user.display_alias} · ${user.id.slice(-6)} · © Clavis`,
+        pearls: rows.map((r) => ({
+          ...r,
+          summary_md: injectMarkdownWatermark(r.summary_md, user.id),
+          big3_citations: safeJsonParse(r.big3_citations_json, {})
+        }))
+      });
     }
 
     if (path === "/api/custom-module" && method === "POST") {
@@ -550,6 +585,16 @@ export async function onRequest(context) {
         sql: "INSERT INTO question_reports (question_id, user_id, reason, comment) VALUES (?, ?, ?, ?)",
         args: [String(b.qid || ""), user.id, String(b.reason || "OTHER").slice(0, 40), String(b.comment || "").slice(0, 500)]
       }]);
+      return jsonResp({ ok: true });
+    }
+
+    // LOG COPY / PRINT ATTEMPTS TO AUDIT LOGS
+    if (path === "/api/security/flag" && method === "POST") {
+      const user = await getAuthUser(request, env);
+      if (!user) return jsonResp({ ok: true });
+      const b = await request.json();
+      const ev = String(b.event || "COPY_ATTEMPT").replace(/[^A-Z0-9_]/g, "").slice(0, 32);
+      await tursoPipeline(env, [{ sql: "INSERT INTO audit_logs (user_id, event_type) VALUES (?, ?)", args: [user.id, ev] }]);
       return jsonResp({ ok: true });
     }
 
