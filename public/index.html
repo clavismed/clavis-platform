@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Clavis | High-Yield NEET SS Surgery QBank, Notes & Cutoff Explorer</title>
+  <title>Clavis | Maximum Return on Every Minute of Study</title>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0f172a">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <style>
-    body { background: #090e1a; color: #e2e8f0; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    body { background: #090e1a; color: #e2e8f0; font-family: Inter, system-ui, -apple-system, sans-serif; transition: background-color 0.2s ease, color 0.2s ease; }
     .no-select { -webkit-user-select: none; user-select: none; }
     @media print { .protected-area { display: none !important; } }
     .watermark-layer {
@@ -27,19 +27,55 @@
     .pal-not-visited { background: #334155; color: #cbd5e1; border-color: #475569; }
     .pal-marked { background: #7c3aed; color: #fff; border-color: #6d28d9; }
     .pal-marked-ans { background: #7c3aed; color: #fff; border-color: #22c55e; box-shadow: inset 0 0 0 2px #22c55e; }
+    /* Full-card Correct / Wrong Option States */
+    .opt-correct-card { border: 2px solid #34d399 !important; background: rgba(5, 150, 105, 0.35) !important; color: #ffffff !important; }
+    .opt-wrong-card { border: 2px solid #fb7185 !important; background: rgba(225, 29, 72, 0.35) !important; color: #ffffff !important; }
     /* Formatted Clavis Markdown Tables */
-    .clv-md table { width: 100%; border-collapse: collapse; margin: 0.65rem 0; font-size: 0.8rem; }
-    .clv-md th { background: #0f172a; color: #34d399; text-align: left; padding: 0.5rem 0.65rem; border: 1px solid #334155; font-weight: 700; }
-    .clv-md td { padding: 0.5rem 0.65rem; border: 1px solid #1e293b; color: #e2e8f0; vertical-align: top; }
+    .clv-md table { width: 100%; border-collapse: collapse; margin: 0.7rem 0; font-size: 0.82rem; }
+    .clv-md th { background: #0f172a; color: #34d399; text-align: left; padding: 0.55rem 0.7rem; border: 1px solid #334155; font-weight: 700; }
+    .clv-md td { padding: 0.55rem 0.7rem; border: 1px solid #1e293b; color: #e2e8f0; vertical-align: top; }
     .clv-md tr:nth-child(even) td { background: rgba(15, 23, 42, 0.55); }
-    .clv-md ul { list-style: disc; padding-left: 1.25rem; margin: 0.4rem 0; }
-    .clv-md li { margin-bottom: 0.25rem; }
-    .clv-md p { margin-bottom: 0.45rem; }
+    .clv-md ul { list-style: disc; padding-left: 1.25rem; margin: 0.45rem 0; }
+    .clv-md li { margin-bottom: 0.3rem; }
+    .clv-md p { margin-bottom: 0.5rem; }
+
+    /* ==================== CLEAN DAY / LIGHT MODE ==================== */
+    html.light-mode body { background: #f8fafc !important; color: #0f172a !important; }
+    html.light-mode header, html.light-mode footer { background: rgba(255, 255, 255, 0.96) !important; border-color: #e2e8f0 !important; }
+    html.light-mode .bg-slate-900 { background-color: #ffffff !important; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); }
+    html.light-mode .bg-slate-950, html.light-mode .bg-slate-950\/80, html.light-mode .bg-slate-950\/70, html.light-mode .bg-slate-950\/60 { background-color: #f1f5f9 !important; }
+    html.light-mode .bg-slate-800 { background-color: #e2e8f0 !important; }
+    html.light-mode .hover\:bg-slate-800:hover, html.light-mode .hover\:bg-slate-700:hover { background-color: #cbd5e1 !important; }
+    html.light-mode .border-slate-800, html.light-mode .border-slate-700 { border-color: #cbd5e1 !important; }
+    html.light-mode .hero-card { background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%) !important; border-color: #a7f3d0 !important; }
+    html.light-mode .text-white { color: #0f172a !important; }
+    html.light-mode .keep-white, html.light-mode .keep-white * { color: #ffffff !important; }
+    html.light-mode .text-slate-200, html.light-mode .text-slate-300 { color: #334155 !important; }
+    html.light-mode .text-slate-400, html.light-mode .text-slate-500 { color: #64748b !important; }
+    html.light-mode .text-emerald-300, html.light-mode .text-emerald-400 { color: #047857 !important; }
+    html.light-mode .text-teal-300, html.light-mode .text-teal-400 { color: #0f766e !important; }
+    html.light-mode .text-amber-100, html.light-mode .text-amber-200, html.light-mode .text-amber-300, html.light-mode .text-amber-400 { color: #92400e !important; }
+    html.light-mode .text-rose-100, html.light-mode .text-rose-200, html.light-mode .text-rose-300, html.light-mode .text-rose-400 { color: #be123c !important; }
+    html.light-mode .text-indigo-200, html.light-mode .text-indigo-300, html.light-mode .text-indigo-400 { color: #4338ca !important; }
+    html.light-mode .text-purple-300 { color: #6d28d9 !important; }
+    html.light-mode .text-sky-300 { color: #0369a1 !important; }
+    html.light-mode .bg-emerald-950\/50, html.light-mode .bg-emerald-950\/30 { background-color: #ecfdf5 !important; }
+    html.light-mode .bg-rose-950\/40, html.light-mode .bg-rose-950\/50 { background-color: #fff1f2 !important; }
+    html.light-mode .bg-amber-950\/50 { background-color: #fffbeb !important; }
+    html.light-mode .bg-indigo-950\/40, html.light-mode .bg-indigo-950\/90 { background-color: #eef2ff !important; }
+    html.light-mode .opt-correct-card { border: 2px solid #16a34a !important; background: #dcfce7 !important; color: #14532d !important; }
+    html.light-mode .opt-correct-card span { color: #14532d !important; }
+    html.light-mode .opt-wrong-card { border: 2px solid #dc2626 !important; background: #fee2e2 !important; color: #7f1d1d !important; }
+    html.light-mode .opt-wrong-card span { color: #7f1d1d !important; }
+    html.light-mode .clv-md th { background: #e2e8f0; color: #065f46; border-color: #cbd5e1; }
+    html.light-mode .clv-md td { border-color: #cbd5e1; color: #1e293b; }
+    html.light-mode .clv-md tr:nth-child(even) td { background: #f8fafc; }
+    html.light-mode .clv-md strong { color: #0f172a !important; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
-<!-- AUTO-FADING TUTOR STREAK MICRO-TOAST (Non-Blocking) -->
+<!-- AUTO-FADING TUTOR STREAK MICRO-TOAST -->
 <div id="streak-toast" class="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 opacity-0 -translate-y-2 toast-anim hidden">
   <div class="px-4 py-2 rounded-full bg-emerald-500 text-slate-950 font-extrabold text-xs shadow-2xl border border-emerald-300 flex items-center gap-2">
     <span class="w-2 h-2 rounded-full bg-slate-950"></span>
@@ -49,36 +85,53 @@
 
 <!-- TOP NAVIGATION -->
 <header class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur border-b border-slate-800">
-  <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
     <div class="flex items-center gap-3 cursor-pointer" onclick="showTab('dashboard')">
       <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center font-black text-slate-950 text-lg shadow-lg">C</div>
       <div>
         <div class="flex items-center gap-2">
           <span class="font-bold text-white text-lg tracking-tight">Clavis</span>
-          <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">v1.2 · Free</span>
+          <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">v1.3 · Free</span>
         </div>
-        <p class="text-[11px] text-slate-400 hidden sm:block">The Key to Maximum Return on Every Study Minute</p>
+        <p class="text-[11px] text-slate-400 hidden lg:block">Maximum Return on Every Minute of Study</p>
       </div>
     </div>
 
-    <nav class="hidden md:flex items-center gap-1 text-sm">
-      <button onclick="showTab('dashboard')" id="nav-dashboard" class="nav-btn px-3 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">Dashboard</button>
-      <button onclick="showTab('qbank')" id="nav-qbank" class="nav-btn px-3 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">QBank</button>
-      <button onclick="showTab('exam')" id="nav-exam" class="nav-btn px-3 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">NBEMS Simulator</button>
-      <button onclick="showTab('pearls')" id="nav-pearls" class="nav-btn px-3 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">Notes &amp; Pearls</button>
-      <button onclick="showTab('cutoffs')" id="nav-cutoffs" class="nav-btn px-3 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">Cutoff Explorer</button>
-      <button onclick="showTab('journal')" id="nav-journal" class="nav-btn px-3 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">Error Journal</button>
+    <nav class="hidden md:flex items-center gap-1 text-xs lg:text-sm">
+      <button onclick="showTab('dashboard')" id="nav-dashboard" class="nav-btn px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">Dashboard</button>
+      <button onclick="showTab('qbank')" id="nav-qbank" class="nav-btn px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">QBank</button>
+      <button onclick="showTab('exam')" id="nav-exam" class="nav-btn px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">Exam Simulator</button>
+      <button onclick="showTab('pearls')" id="nav-pearls" class="nav-btn px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">Pearls</button>
+      <button onclick="showTab('notes')" id="nav-notes" class="nav-btn px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">Notes</button>
+      <button onclick="showTab('cutoffs')" id="nav-cutoffs" class="nav-btn px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">Cutoffs</button>
+      <button onclick="showTab('journal')" id="nav-journal" class="nav-btn px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800">Error Journal</button>
     </nav>
 
-    <div id="auth-area" class="flex items-center gap-2">
-      <a href="/api/auth/login" class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition">Sign in with Google</a>
+    <div class="flex items-center gap-2">
+      <!-- Track Switcher -->
+      <select id="header-track-select" onchange="switchExamTrack(this.value, true)" title="Select Exam Track" class="hidden sm:block bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white max-w-[145px]">
+        <option value="NEET_SS:SURGICAL">NEET SS Surgery</option>
+        <option value="FET_FNB:SURGICAL">FNB / FET Surgery</option>
+        <option value="NEET_SS:MEDICAL">NEET SS Medicine</option>
+        <option value="INI_SS:SURGICAL">INI-SS Surgery</option>
+        <option value="NEET_PG:ALL">NEET PG</option>
+      </select>
+      <!-- Day / Night Mode Toggle -->
+      <button id="theme-toggle-btn" onclick="toggleTheme()" title="Switch Light / Dark Mode" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700">
+        Day
+      </button>
+      <div id="auth-area" class="flex items-center gap-2">
+        <a href="/api/auth/login" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm transition">Sign in</a>
+      </div>
     </div>
   </div>
+  <!-- Mobile Nav -->
   <div class="md:hidden flex overflow-x-auto gap-1 px-3 pb-2 text-xs border-t border-slate-800/70 pt-2">
     <button onclick="showTab('dashboard')" class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 whitespace-nowrap">Home</button>
     <button onclick="showTab('qbank')" class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 whitespace-nowrap">QBank</button>
-    <button onclick="showTab('exam')" class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 whitespace-nowrap">NBEMS Test</button>
-    <button onclick="showTab('pearls')" class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 whitespace-nowrap">Notes &amp; Pearls</button>
+    <button onclick="showTab('exam')" class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 whitespace-nowrap">Simulator</button>
+    <button onclick="showTab('pearls')" class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 whitespace-nowrap">Pearls</button>
+    <button onclick="showTab('notes')" class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 whitespace-nowrap">Notes</button>
     <button onclick="showTab('cutoffs')" class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 whitespace-nowrap">Cutoffs</button>
     <button onclick="showTab('journal')" class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 whitespace-nowrap">Journal</button>
   </div>
@@ -92,23 +145,26 @@
       <h3 id="challenge-title" class="text-white font-bold text-base"></h3>
       <p id="challenge-meta" class="text-xs text-indigo-200"></p>
     </div>
-    <button onclick="launchSharedChallenge()" class="px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white font-semibold text-sm">Accept Challenge</button>
+    <button onclick="launchSharedChallenge()" class="keep-white px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm">Accept Challenge</button>
   </div>
 </div>
+
+<!-- UPCOMING EXAM TRACK NOTICE (Shown only if user picks an upcoming specialty track) -->
+<div id="track-notice" class="hidden bg-amber-950/50 border-b border-amber-500/30 px-4 py-2.5 text-center text-xs text-amber-200"></div>
 
 <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
 
   <!-- ==================== 1. DASHBOARD ==================== -->
   <section id="tab-dashboard" class="tab-view space-y-6">
-    <div class="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/50 border border-slate-800 p-6 md:p-8">
+    <div class="hero-card rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/50 border border-slate-800 p-6 md:p-8">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div class="max-w-2xl">
-          <div class="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full mb-3">
-            NEET SS Surgical Group 2027 · Big-3 Anchored · Zero Ads
+          <div id="hero-badge" class="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full mb-3">
+            NEET SS Surgical Group · Textbook-Verified · 100% Free
           </div>
-          <h1 class="text-2xl md:text-4xl font-extrabold text-white tracking-tight">Maximum Return on Every Minute of Surgical Study.</h1>
-          <p class="text-slate-300 mt-3 text-sm md:text-base">
-            Clean-room clinical vignettes anchored to verified printed pages of <strong>Bailey &amp; Love 28th</strong>, <strong>Sabiston 22nd</strong>, and <strong>Schwartz 11th</strong>, paired with FSRS-6 spaced repetition, instant-tap Tutor Mode, comprehensive Notes &amp; Pearls, and live MCC rank cutoffs.
+          <h1 class="text-2xl md:text-4xl font-extrabold text-white tracking-tight">Maximum Return on Every Minute of Study.</h1>
+          <p id="hero-desc" class="text-slate-300 mt-3 text-sm md:text-base">
+            Clean-room clinical vignettes verified against standard textbooks (<strong>Bailey &amp; Love 28th</strong>, <strong>Sabiston 22nd</strong>, <strong>Schwartz 11th</strong>) and current guidelines, paired with a Smart Revision Scheduler, High-Yield Pearls, Comprehensive Notes, and live rank cutoffs.
           </p>
           <div class="flex flex-wrap gap-3 mt-5">
             <button onclick="startQuickSprint()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg">
@@ -118,20 +174,23 @@
               Drill Missed &amp; Volatile Qs
             </button>
             <button onclick="showTab('pearls')" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm border border-slate-700">
-              Open Notes &amp; Pearls
+              High-Yield Pearls
+            </button>
+            <button onclick="showTab('notes')" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm border border-slate-700">
+              Comprehensive Notes
             </button>
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-3 min-w-[230px]">
+        <div class="grid grid-cols-2 gap-3 min-w-[240px]">
           <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div class="text-xs text-slate-400">Live Core Bank</div>
+            <div class="text-xs text-slate-400">Live QBank</div>
             <div id="stat-total-q" class="text-2xl font-extrabold text-white mt-1">--</div>
             <div class="text-[11px] text-emerald-400">Verified MCQs</div>
           </div>
           <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div class="text-xs text-slate-400">Notes &amp; Pearls</div>
-            <div id="stat-total-p" class="text-2xl font-extrabold text-white mt-1">--</div>
-            <div class="text-[11px] text-teal-400">Tables &amp; Flows</div>
+            <div class="text-xs text-slate-400">Pearls &amp; Notes</div>
+            <div id="stat-total-pn" class="text-2xl font-extrabold text-white mt-1">--</div>
+            <div id="stat-total-pn-sub" class="text-[11px] text-teal-400">Pearls / Notes</div>
           </div>
           <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
             <div class="text-xs text-slate-400">Your Accuracy</div>
@@ -149,7 +208,7 @@
 
     <div>
       <div class="flex items-center justify-between mb-3">
-        <h2 class="text-lg font-bold text-white">Surgical Systems Roadmap (12 Core Modules)</h2>
+        <h2 id="roadmap-heading" class="text-lg font-bold text-white">Surgical Systems Roadmap (12 Core Modules)</h2>
         <span class="text-xs text-slate-400">Tap any live system to launch a sprint</span>
       </div>
       <div id="systems-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
@@ -163,13 +222,13 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="text-xl font-bold text-white">Clavis Tutor &amp; Pacing Lab</h2>
-            <p class="text-xs text-slate-400">Instant tap-to-answer in Tutor Mode, live progress dots, shrinking color pace bar, 3-tier bookmarks, and 20-second explanations.</p>
+            <p class="text-xs text-slate-400">Prioritizes unseen questions first. Instant tap-to-answer, live progress dots, shrinking pace bar, and 3-tier bookmarks.</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <button onclick="drillWeakAreas()" class="px-3.5 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 text-xs font-semibold">
-              Drill Missed / Red Bookmarks
+              Drill Missed / Volatile
             </button>
-            <button onclick="openCustomShareModal()" class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">
+            <button onclick="openCustomShareModal()" class="keep-white px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">
               Share Custom Module
             </button>
           </div>
@@ -177,42 +236,46 @@
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Surgical System</label>
+            <label class="block text-xs text-slate-400 mb-1">System / Subject Module</label>
             <select id="qb-system" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
-              <option value="ALL">All Available Surgical Systems (Mixed)</option>
+              <option value="ALL">All Available Systems (Mixed)</option>
             </select>
           </div>
           <div>
             <label class="block text-xs text-slate-400 mb-1">Yield Tier</label>
             <select id="qb-tier" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
-              <option value="ALL">All Tiers (T1 + T2 + T3)</option>
+              <option value="ALL">All Tiers (Tier 1 + Tier 2 + Tier 3)</option>
               <option value="T1_PYQ_CORE">Tier 1: Must-Know PYQ Core</option>
-              <option value="T2_CONSENSUS">Tier 2: High-Yield Consensus Vault</option>
-              <option value="T3_DIFFERENTIATOR">Tier 3: Beyond Big-3 Guidelines &amp; Trials</option>
+              <option value="T2_CONSENSUS">Tier 2: High-Yield Consensus</option>
+              <option value="T3_DIFFERENTIATOR">Tier 3: Deep Guidelines &amp; Trials</option>
             </select>
           </div>
           <div>
             <label class="block text-xs text-slate-400 mb-1">Sprint Size</label>
             <select id="qb-limit" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
-              <option value="10">10 Questions (OT Break Sprint)</option>
+              <option value="10">10 Questions (Quick Break)</option>
               <option value="15" selected>15 Questions (Standard Sprint)</option>
               <option value="25">25 Questions (Deep Block)</option>
             </select>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-800 text-xs">
           <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
             <input type="checkbox" id="opt-autoreveal" checked class="mt-0.5 accent-emerald-500">
-            <span><strong class="text-white block">60s Auto-Reveal Pace Bar</strong>Shrinking bar turns green -> orange -> red and auto-reveals at 0s.</span>
+            <span><strong class="text-white block">60s Auto-Reveal Bar</strong>Green -> Orange -> Red bar reveals answer at 0s.</span>
           </label>
           <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
             <input type="checkbox" id="opt-cover" class="mt-0.5 accent-emerald-500">
-            <span><strong class="text-white block">Cover-the-Options Mode</strong>Blurs A-D until you tap Reveal so you actively recall first.</span>
+            <span><strong class="text-white block">Cover-the-Options</strong>Blurs A-D until you tap Reveal for active recall.</span>
           </label>
           <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
             <input type="checkbox" id="opt-timed-test" class="mt-0.5 accent-emerald-500">
-            <span><strong class="text-white block">Module-as-Test (Timed)</strong>Hides all explanations until module finish (confirm each choice).</span>
+            <span><strong class="text-white block">Module-as-Test</strong>Hides explanations until module finish.</span>
+          </label>
+          <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
+            <input type="checkbox" id="opt-image-only" class="mt-0.5 accent-emerald-500">
+            <span><strong class="text-white block">Image-Based QBank Only</strong>Filter strictly to radiology, clinical photo &amp; diagram Qs (<span id="img-q-count">0</span> live).</span>
           </label>
         </div>
 
@@ -237,7 +300,6 @@
 
     <!-- Active Question Card -->
     <div id="qbank-runner" class="hidden space-y-4">
-      <!-- Top Bar + Live Progress Dots + Shrinking Color Pace Bar -->
       <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
         <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
           <div class="flex items-center gap-3">
@@ -247,12 +309,10 @@
           </div>
           <div class="flex items-center gap-3">
             <span id="qb-pace-ring" class="px-2.5 py-1 rounded-full font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">60s</span>
-            <button onclick="exitRunner()" class="text-slate-400 hover:text-white">Exit</button>
+            <button onclick="exitRunner()" class="text-slate-400 hover:text-white font-semibold">Save &amp; Exit</button>
           </div>
         </div>
-        <!-- Live Numbered Question Progress Dots -->
         <div id="qb-dots" class="flex flex-wrap items-center gap-1.5 px-4 pb-3"></div>
-        <!-- Shrinking Horizontal Pace Bar -->
         <div class="w-full h-2 bg-slate-950">
           <div id="qb-pace-bar" class="pace-bar-fill h-full bg-emerald-500" style="width: 100%"></div>
         </div>
@@ -261,7 +321,6 @@
       <div class="protected-area no-select relative rounded-2xl bg-slate-900 border border-slate-800 p-5 md:p-7 overflow-hidden" oncontextmenu="return false;">
         <div id="qb-watermark" class="watermark-layer"></div>
         <div class="relative z-10 space-y-5">
-          <!-- Card Header with Top-Right 3-Tier Bookmark Picker -->
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex flex-wrap items-center gap-2 text-slate-400">
               <span id="qb-subtopic" class="font-medium text-slate-300"></span>
@@ -277,10 +336,19 @@
 
           <p id="qb-stem" class="text-base md:text-lg text-white leading-relaxed font-medium"></p>
 
+          <!-- IMAGE-BASED QBANK PANEL (Zoomable Lightbox + Attribution) -->
+          <div id="qb-img-wrap" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
+            <img id="qb-img" src="" alt="Clinical Case Visual" onclick="openImageLightbox(this.src)" class="max-h-72 mx-auto rounded-lg cursor-zoom-in border border-slate-800 object-contain">
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span id="qb-img-attr"></span>
+              <button onclick="openImageLightbox(document.getElementById('qb-img').src)" class="text-emerald-400 font-semibold hover:underline">Tap image to zoom</button>
+            </div>
+          </div>
+
           <div id="qb-conf-bar" class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2">
             <span class="text-slate-400">Tap an option to answer instantly (switch to <strong>Guessing</strong> first if unsure):</span>
             <div class="flex gap-2">
-              <button id="btn-sure" onclick="setConfidence(true)" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold">Sure</button>
+              <button id="btn-sure" onclick="setConfidence(true)" class="keep-white px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold">Sure</button>
               <button id="btn-guess" onclick="setConfidence(false)" class="px-3 py-1 rounded-lg bg-slate-800 text-slate-300">Guessing</button>
             </div>
           </div>
@@ -291,7 +359,6 @@
 
           <div id="qb-options" class="space-y-2.5"></div>
 
-          <!-- Instant Top-of-Explanation Action Row (Next Question for Fast Sprinters) -->
           <div id="qb-actions" class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/70">
             <div class="flex items-center gap-2">
               <button id="btn-submit-q" onclick="submitTutorAnswer(false)" class="hidden px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">
@@ -351,11 +418,11 @@
 
         <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
           <div class="flex flex-wrap gap-2">
-            <button id="btn-open-pearl" onclick="openLinkedPearlDrawer()" class="hidden px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold">
-              Open Full Clavis Note / Pearl
+            <button id="btn-open-pearl" onclick="openLinkedPearlDrawer()" class="keep-white hidden px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold">
+              Open Linked High-Yield Pearl
             </button>
             <input id="exp-note-input" type="text" placeholder="Save 1-line personal takeaway..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-56">
-            <button onclick="savePersonalNote()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-emerald-300">Save Note</button>
+            <button onclick="savePersonalNote()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-emerald-300 font-semibold">Save Note</button>
           </div>
           <button id="btn-next-q" onclick="nextQuestion()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">
             Next Question &rarr;
@@ -364,15 +431,15 @@
       </div>
     </div>
 
-    <!-- Post-Sprint Performance & Actionable Improvement Summary -->
+    <!-- Post-Sprint Performance Summary (SHADED GAUSSIAN BELL CURVE!) -->
     <div id="qbank-summary" class="hidden rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-6">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <span class="text-xs uppercase font-bold text-emerald-400">Sprint Complete</span>
-          <h2 class="text-2xl font-extrabold text-white">Session Accuracy &amp; Improvement Diagnosis</h2>
+          <h2 class="text-2xl font-extrabold text-white">Session Performance &amp; Improvement Diagnosis</h2>
         </div>
         <div class="flex gap-2">
-          <button onclick="reattemptHideAnswers()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Re-Attempt (Hide Answers)</button>
+          <button onclick="reattemptHideAnswers()" class="keep-white px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Re-Attempt (Hide Answers)</button>
           <button onclick="exitRunner()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Back to QBank</button>
         </div>
       </div>
@@ -386,8 +453,11 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div class="p-4 rounded-xl bg-slate-950 border border-slate-800">
-          <div class="text-xs font-bold text-slate-300 mb-2">Session Accuracy Curve vs. Practice Benchmark Bands</div>
-          <canvas id="bellChart" height="170"></canvas>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-300">Practice Standing Bell Curve</span>
+            <span id="sum-shaded-pill" class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold"></span>
+          </div>
+          <canvas id="bellChart" height="175"></canvas>
           <p id="sum-standing" class="text-xs text-emerald-300 mt-2 font-semibold"></p>
         </div>
         <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between">
@@ -406,25 +476,25 @@
   <!-- ==================== 3. STRICT NBEMS / FET EXAM SIMULATOR ==================== -->
   <section id="tab-exam" class="tab-view hidden space-y-5">
     <div id="exam-lobby" class="rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-5">
-      <h2 class="text-xl font-bold text-white">Authentic NBEMS Exam Simulator (TCS iON Layout)</h2>
-      <p class="text-sm text-slate-300">Neutral exam-hall environment with zero streak popups, Save &amp; Next confirmation, authentic 5-state palette, and strict +4 / -1 / 0 marking.</p>
+      <h2 class="text-xl font-bold text-white">Authentic Exam Simulator (NBEMS Pattern)</h2>
+      <p class="text-sm text-slate-300">Neutral exam-hall environment with zero streak popups, Save &amp; Next confirmation, 5-state palette, and strict +4 / -1 / 0 marking.</p>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div class="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-          <span class="text-xs font-bold text-emerald-400">NEET SS 2027 Pattern</span>
-          <h3 class="font-bold text-white">Diagnostic Mini-Mock (Pilot)</h3>
+          <span class="text-xs font-bold text-emerald-400">NEET SS Pattern</span>
+          <h3 class="font-bold text-white">Diagnostic Timed Mock</h3>
           <p class="text-xs text-slate-400">15 Questions · 15 Minutes · +4 / -1 · Single-Batch Instant Grading</p>
           <button onclick="startStrictExam('NEET_SS_PILOT', 15, 900)" class="w-full py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">Start Timed Mock</button>
         </div>
         <div class="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-          <span class="text-xs font-bold text-indigo-400">12-Month GT Calendar</span>
+          <span class="text-xs font-bold text-indigo-400">Grand Test Series</span>
           <h3 class="font-bold text-white">GT 1: Baseline (3 x 50 Locked)</h3>
-          <p class="text-xs text-slate-400">150 Qs · 3 locked 50-min sections · Isolated GT_VAULT</p>
-          <button disabled class="w-full py-2 rounded-lg bg-slate-800 text-slate-500 font-semibold text-xs cursor-not-allowed">Seeding GT 1 Vault Next</button>
+          <p class="text-xs text-slate-400">150 Qs · 3 locked 50-min sections · Isolated GT Vault</p>
+          <button disabled class="w-full py-2 rounded-lg bg-slate-800 text-slate-500 font-semibold text-xs cursor-not-allowed">Unlocks After Core Bank Completion</button>
         </div>
         <div class="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
           <span class="text-xs font-bold text-amber-400">NBEMS FET / FNB Track</span>
           <h3 class="font-bold text-white">FET Part A General Surgery Drill</h3>
-          <p class="text-xs text-slate-400">Timed Part A format (+4 / -1) using Core Surgical Group concepts.</p>
+          <p class="text-xs text-slate-400">Timed Part A format (+4 / -1) using Core Surgical concepts.</p>
           <button onclick="startStrictExam('FET_PART_A', 15, 1000)" class="w-full py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-bold text-xs">Launch FET Drill</button>
         </div>
       </div>
@@ -433,7 +503,7 @@
     <div id="exam-active" class="hidden space-y-4">
       <div class="bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex items-center gap-2">
-          <span class="px-2.5 py-1 rounded bg-blue-600 text-white font-bold">Section A (Locked)</span>
+          <span class="keep-white px-2.5 py-1 rounded bg-blue-600 text-white font-bold">Section A (Locked)</span>
           <span id="ex-title" class="text-slate-300 font-semibold"></span>
         </div>
         <div class="flex items-center gap-4">
@@ -454,17 +524,17 @@
             <div id="ex-options" class="space-y-2.5"></div>
             <div class="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-slate-800 text-xs">
               <div class="flex gap-2">
-                <button onclick="examMarkReviewNext()" class="px-3.5 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold">Mark for Review &amp; Next</button>
+                <button onclick="examMarkReviewNext()" class="keep-white px-3.5 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold">Mark for Review &amp; Next</button>
                 <button onclick="examClearResp()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Clear Response</button>
               </div>
-              <button onclick="examSaveNext()" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Save &amp; Next</button>
+              <button onclick="examSaveNext()" class="keep-white px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Save &amp; Next</button>
             </div>
           </div>
         </div>
 
         <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col justify-between space-y-4">
           <div>
-            <div class="text-xs font-bold text-white mb-3">NBEMS Question Palette</div>
+            <div class="text-xs font-bold text-white mb-3">Question Palette</div>
             <div id="ex-palette" class="grid grid-cols-5 gap-2"></div>
             <div class="mt-4 space-y-1.5 text-[11px] text-slate-400">
               <div class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded pal-answered inline-block"></span> Answered</div>
@@ -474,25 +544,55 @@
               <div class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded pal-marked-ans inline-block"></span> Answered &amp; Marked</div>
             </div>
           </div>
-          <button onclick="submitStrictExam()" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">Submit Section &amp; View Analysis</button>
+          <button onclick="submitStrictExam()" class="keep-white w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">Submit Section &amp; View Analysis</button>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ==================== 4. CLAVIS NOTES & PEARLS ==================== -->
+  <!-- ==================== 4. HIGH-YIELD PEARLS (TOPIC-WISE SELECTOR!) ==================== -->
   <section id="tab-pearls" class="tab-view hidden space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-xl font-bold text-white">Clavis Comprehensive Notes, Tables &amp; Pearls</h2>
-        <p class="text-xs text-slate-400">Formatted Big-3 comparison tables, flowcharts, and visual badges (<span class="text-purple-300 font-semibold">PYQ</span>, <span class="text-emerald-300 font-semibold">High-Repeat</span>, <span class="text-amber-300 font-semibold">★ Trap</span>).</p>
+        <span class="text-xs font-bold uppercase text-amber-400">Rapid High-Yield Revision</span>
+        <h2 class="text-xl font-bold text-white">High-Yield Pearls &amp; Exam Tables</h2>
+        <p class="text-xs text-slate-400">Select a system and topic below for rapid, exam-focused tables, cutoffs, and traps (<span class="text-purple-300 font-semibold">PYQ</span>, <span class="text-emerald-300 font-semibold">High-Repeat</span>, <span class="text-amber-300 font-semibold">★ Trap</span>).</p>
       </div>
-      <input id="pearl-search" oninput="renderPearls()" type="text" placeholder="Filter notes (e.g. Tokyo, Bjork, Dumping)..." class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white w-64">
+      <input id="pearl-search" oninput="renderLibrary('PEARL')" type="text" placeholder="Search pearls by topic or table..." class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white w-64">
     </div>
-    <div id="pearls-list" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+    <!-- System Filter Chips -->
+    <div id="pearl-sys-chips" class="flex flex-wrap gap-1.5 text-xs"></div>
+    <!-- Topic-Wise Split Layout: Left Topic Picker + Right Selected Pearl View -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="lg:col-span-4 rounded-2xl bg-slate-900 border border-slate-800 p-3 max-h-[70vh] overflow-y-auto space-y-1.5">
+        <div class="text-[11px] font-bold uppercase text-slate-400 px-2 pb-1">Select Topic</div>
+        <div id="pearl-topic-list" class="space-y-1"></div>
+      </div>
+      <div id="pearl-reader" class="lg:col-span-8 rounded-2xl bg-slate-900 border border-slate-800 p-5 md:p-6 space-y-4"></div>
+    </div>
   </section>
 
-  <!-- ==================== 5. PUBLIC MCC COUNSELING & CUTOFF EXPLORER ==================== -->
+  <!-- ==================== 5. COMPREHENSIVE NOTES (EXHAUSTIVE, SEPARATE FROM PEARLS!) ==================== -->
+  <section id="tab-notes" class="tab-view hidden space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <span class="text-xs font-bold uppercase text-teal-400">Exhaustive Coverage · Clearly Tagged</span>
+        <h2 class="text-xl font-bold text-white">Comprehensive Study Notes</h2>
+        <p class="text-xs text-slate-400">Complete chapter-depth notes covering core rules through deep details, tagged so fast revisers can skim <span class="text-emerald-300 font-semibold">HIGH-REPEAT</span> &amp; <span class="text-purple-300 font-semibold">PYQ</span> points while thorough readers get everything.</p>
+      </div>
+      <input id="note-search" oninput="renderLibrary('NOTE')" type="text" placeholder="Search comprehensive notes..." class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white w-64">
+    </div>
+    <div id="note-sys-chips" class="flex flex-wrap gap-1.5 text-xs"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="lg:col-span-4 rounded-2xl bg-slate-900 border border-slate-800 p-3 max-h-[70vh] overflow-y-auto space-y-1.5">
+        <div class="text-[11px] font-bold uppercase text-slate-400 px-2 pb-1">Select Chapter / Topic</div>
+        <div id="note-topic-list" class="space-y-1"></div>
+      </div>
+      <div id="note-reader" class="lg:col-span-8 rounded-2xl bg-slate-900 border border-slate-800 p-5 md:p-6 space-y-4"></div>
+    </div>
+  </section>
+
+  <!-- ==================== 6. PUBLIC MCC COUNSELING & CUTOFF EXPLORER ==================== -->
   <section id="tab-cutoffs" class="tab-view hidden space-y-5">
     <div class="rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-4">
       <div>
@@ -544,22 +644,22 @@
     </div>
   </section>
 
-  <!-- ==================== 6. ERROR JOURNAL, 3-TIER BOOKMARKS & ACCOUNT ==================== -->
+  <!-- ==================== 7. ERROR JOURNAL, 3-TIER BOOKMARKS & ACCOUNT ==================== -->
   <section id="tab-journal" class="tab-view hidden space-y-5">
     <div class="rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-xl font-bold text-white">FSRS Error Journal &amp; 3-Tier Bookmarks</h2>
+          <h2 class="text-xl font-bold text-white">Smart Revision Journal &amp; 3-Tier Bookmarks</h2>
           <p class="text-xs text-slate-400">Filter by High-Yield (Gold), Volatile (Red), Concept Doubt (Blue), or Unresolved Misses.</p>
         </div>
         <div class="flex flex-wrap gap-2">
           <button onclick="exportDPDPData()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-emerald-300">Export My Data (DPDP)</button>
-          <button onclick="deleteDPDPAccount()" class="px-3 py-1.5 rounded-lg bg-rose-950 hover:bg-rose-900 text-xs text-rose-300 border border-rose-700/50">Delete Account</button>
+          <button onclick="deleteDPDPAccount()" class="px-3 py-1.5 rounded-lg bg-rose-950/50 hover:bg-rose-900 text-xs text-rose-300 border border-rose-700/50">Delete Account</button>
         </div>
       </div>
 
       <div class="flex flex-wrap gap-2 text-xs">
-        <button onclick="setJournalFilter('ALL', this)" class="jflt-btn px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold">All Items</button>
+        <button onclick="setJournalFilter('ALL', this)" class="jflt-btn keep-white px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold">All Items</button>
         <button onclick="setJournalFilter('MISSED', this)" class="jflt-btn px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300">Unresolved Misses</button>
         <button onclick="setJournalFilter('gold', this)" class="jflt-btn px-3 py-1.5 rounded-lg bg-slate-800 text-amber-300">★ High-Yield (Gold)</button>
         <button onclick="setJournalFilter('red', this)" class="jflt-btn px-3 py-1.5 rounded-lg bg-slate-800 text-rose-300">● Volatile (Red)</button>
@@ -575,7 +675,7 @@
 <!-- FOOTER -->
 <footer class="border-t border-slate-800 bg-slate-950 py-5 px-4 text-center text-xs text-slate-500">
   <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-    <div>&copy; 2026 Clavis. All Rights Reserved. Educational postgraduate exam prep only (not clinical patient-care advice).</div>
+    <div>&copy; 2026 Clavis. All Rights Reserved. Educational medical exam prep only (not clinical patient-care advice).</div>
     <div class="flex gap-4">
       <a href="/privacy.html" class="hover:text-emerald-400">Privacy Policy (DPDP)</a>
       <a href="/terms.html" class="hover:text-emerald-400">Terms &amp; Copyright</a>
@@ -583,51 +683,67 @@
   </div>
 </footer>
 
-<!-- DPDP 18+ CONSENT & ONBOARDING MODAL -->
+<!-- EXAM TRACK & DPDP 18+ ONBOARDING MODAL -->
 <div id="consent-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
   <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-4">
     <h3 class="text-lg font-bold text-white">Welcome to Clavis (100% Free)</h3>
-    <p class="text-xs text-slate-300">Quick 10-second setup to calibrate your FSRS scheduler and comply with India's DPDP Act.</p>
+    <p class="text-xs text-slate-300">Select your exam track to personalize your dashboard and Smart Revision Scheduler.</p>
     <div class="space-y-3 text-xs">
       <div>
-        <label class="block text-slate-400 mb-1">Target NEET SS Year</label>
+        <label class="block text-slate-400 mb-1">What are you preparing for?</label>
+        <select id="ob-track" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
+          <option value="NEET_SS:SURGICAL">NEET SS - Surgical Group (Live)</option>
+          <option value="FET_FNB:SURGICAL">FNB / FET - Surgical Track (Live Drills)</option>
+          <option value="NEET_SS:MEDICAL">NEET SS - Medical Group (Coming Next)</option>
+          <option value="INI_SS:SURGICAL">INI-SS - Surgical Specialties (Coming Next)</option>
+          <option value="NEET_PG:ALL">NEET PG (Planned)</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-slate-400 mb-1">Target Exam Year</label>
         <select id="ob-year" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
-          <option value="2027">NEET SS 2027 (Dec 2027)</option>
-          <option value="2028">NEET SS 2028</option>
+          <option value="2027">2027</option>
+          <option value="2028">2028</option>
         </select>
       </div>
       <div>
         <label class="block text-slate-400 mb-1">Current Stage</label>
         <select id="ob-stage" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
-          <option value="MS_RESIDENT">MS / DNB General Surgery Resident</option>
+          <option value="MS_RESIDENT">MS / MD / DNB Resident</option>
           <option value="SR">Senior Resident</option>
-          <option value="POST_MS">Practicing Surgeon / Post-MS</option>
+          <option value="POST_PG">Post-PG / Practicing Doctor</option>
+          <option value="INTERN_MBBS">MBBS / Intern</option>
         </select>
       </div>
       <div>
-        <label class="block text-slate-400 mb-1">Optional WhatsApp Number (Free GT Alerts &amp; Cutoff PDFs only)</label>
+        <label class="block text-slate-400 mb-1">Optional WhatsApp Number (Free Mock Alerts &amp; Cutoffs only)</label>
         <input id="ob-wa" type="tel" placeholder="Optional: +91..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
       </div>
       <label class="flex items-start gap-2 pt-2 cursor-pointer text-slate-200">
         <input id="ob-dpdp" type="checkbox" class="mt-0.5 accent-emerald-500">
-        <span>I confirm I am <strong>18+ (Medical Graduate / Doctor)</strong> and agree to the <a href="/privacy.html" target="_blank" class="text-emerald-400 underline">Privacy Policy</a> and <a href="/terms.html" target="_blank" class="text-emerald-400 underline">Terms</a>.</span>
+        <span>I confirm I am <strong>18+ (Medical Student / Doctor)</strong> and agree to the <a href="/privacy.html" target="_blank" class="text-emerald-400 underline">Privacy Policy</a> and <a href="/terms.html" target="_blank" class="text-emerald-400 underline">Terms</a>.</span>
       </label>
     </div>
-    <button onclick="saveOnboarding()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Save &amp; Unlock Clavis</button>
+    <button onclick="saveOnboarding()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Save &amp; Start Studying</button>
   </div>
 </div>
 
-<!-- LINKED CLAVIS NOTE / PEARL SLIDE-OVER DRAWER -->
+<!-- LINKED PEARL SLIDE-OVER DRAWER -->
 <div id="pearl-drawer" class="hidden fixed inset-0 z-50 bg-black/70 flex justify-end" onclick="if(event.target===this) closePearlDrawer()">
   <div class="bg-slate-900 border-l border-slate-700 max-w-xl w-full h-full p-6 overflow-y-auto space-y-4">
     <div class="flex items-center justify-between">
-      <span class="text-xs uppercase font-bold text-teal-400">Linked Clavis Note / Pearl</span>
+      <span class="text-xs uppercase font-bold text-teal-400">Linked High-Yield Pearl</span>
       <button onclick="closePearlDrawer()" class="text-slate-400 hover:text-white text-sm">Close &times;</button>
     </div>
     <h3 id="drawer-title" class="text-xl font-bold text-white"></h3>
     <div id="drawer-body" class="clv-md text-sm text-slate-200 leading-relaxed bg-slate-950 border border-slate-800 rounded-xl p-4"></div>
     <div id="drawer-refs" class="text-xs text-emerald-300 space-y-1"></div>
   </div>
+</div>
+
+<!-- FULL-SCREEN IMAGE LIGHTBOX -->
+<div id="img-lightbox" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 cursor-zoom-out" onclick="this.classList.add('hidden')">
+  <img id="img-lightbox-src" src="" alt="Zoomed Clinical Image" class="max-w-full max-h-[90vh] rounded-xl shadow-2xl object-contain">
 </div>
 
 <!-- REPORT ERROR MODAL -->
@@ -637,10 +753,10 @@
     <select id="rep-reason" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
       <option value="WRONG_KEY">Wrong Answer Key</option>
       <option value="OUTDATED_GUIDELINE">Outdated Guideline / Staging</option>
-      <option value="PAGE_MISMATCH">Bailey / Sabiston / Schwartz Page Mismatch</option>
+      <option value="PAGE_MISMATCH">Textbook Page / Reference Mismatch</option>
       <option value="TYPO">Typo or Formatting Issue</option>
     </select>
-    <textarea id="rep-comment" rows="3" placeholder="Share reference or suggestion (resolved within 48 hrs)..." class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs text-white"></textarea>
+    <textarea id="rep-comment" rows="3" placeholder="Share reference or suggestion (reviewed within 48 hrs)..." class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs text-white"></textarea>
     <div class="flex justify-end gap-2">
       <button onclick="document.getElementById('report-modal').classList.add('hidden')" class="px-4 py-2 rounded-lg bg-slate-800 text-xs text-slate-300">Cancel</button>
       <button onclick="submitReport()" class="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs">Submit Report</button>
@@ -664,18 +780,83 @@ const SYSTEM_LABELS = {
   "12_surgical_oncology_stats": "Surgical Oncology & Stats"
 };
 
+const TRACK_CONFIG = {
+  "NEET_SS:SURGICAL": {
+    badge: "NEET SS Surgical Group · Textbook-Verified · 100% Free",
+    desc: "Clean-room surgical vignettes verified against Bailey & Love 28th, Sabiston 22nd, Schwartz 11th, and 2026 guidelines, paired with High-Yield Pearls, Comprehensive Notes, and live MCC rank cutoffs.",
+    roadmap: "NEET SS Surgical Group Roadmap (12 Core Modules)",
+    notice: ""
+  },
+  "FET_FNB:SURGICAL": {
+    badge: "NBEMS FNB / FET Surgical Track · Live Practice · 100% Free",
+    desc: "Focused surgical Part-A & super-specialty clinical vignettes, High-Yield Pearls, and timed NBEMS FET drills built for fellowship candidates.",
+    roadmap: "FNB / FET Surgical Modules (12 Systems)",
+    notice: ""
+  },
+  "NEET_SS:MEDICAL": {
+    badge: "NEET SS Medical Group · Upcoming Track",
+    desc: "Harrison-anchored NEET SS Medical Group QBank, High-Yield Pearls, and Comprehensive Notes are next in the Clavis expansion pipeline. You can explore the live platform using our Surgical modules today.",
+    roadmap: "Platform Preview (NEET SS Surgery Live Now; Medicine Launching Next)",
+    notice: "NEET SS Medical Group content is in preparation. Showing the live Surgical Group workspace as a preview."
+  },
+  "INI_SS:SURGICAL": {
+    badge: "INI-SS Surgical Specialties · Upcoming Track",
+    desc: "AIIMS / PGI / JIPMER INI-SS deep subspecialty drills are being added on top of our live Surgical Group foundation. Practice the active surgical modules below today.",
+    roadmap: "Surgical Core Modules (INI-SS Specialty Vaults Coming Next)",
+    notice: "INI-SS dedicated specialty mocks are queued next. All 12 core surgical modules are open for practice now."
+  },
+  "NEET_PG:ALL": {
+    badge: "NEET PG All-Subjects Track · Planned",
+    desc: "Clavis is expanding specialty by specialty starting with Surgical super-specialty mastery. Use the live Surgery QBank, High-Yield Pearls, and Comprehensive Notes right now.",
+    roadmap: "Live Surgery Modules (Full 19-Subject NEET PG Expansion Planned)",
+    notice: "Full 19-subject NEET PG modules are planned after super-specialty launch. Surgery modules are live now."
+  }
+};
+
 let APP = {
   auth: false, user: null, catalog: null, recentBatches: [],
-  fsrs: {}, pearls: [], cutoffs: null, sharedChallengeId: null,
+  fsrs: {}, libraryItems: [], cutoffs: null, sharedChallengeId: null,
+  track: localStorage.getItem("clavis_track") || "NEET_SS:SURGICAL",
   journalFilter: "ALL",
+  libState: {
+    PEARL: { sys: "ALL", activeId: null },
+    NOTE:  { sys: "ALL", activeId: null }
+  },
   qs: [], idx: 0, dotStates: [], selKey: null, sure: true, struck: new Set(),
   graded: false, sampleMode: false, timedTestMode: false,
-  autoReveal60: true, coverOptions: false, optionsBlurred: false,
+  autoReveal60: true, coverOptions: false, optionsBlurred: false, dirtySync: false,
   streak: 0, toastTimer: null, qTimer: null, qSec: 0, sessionStart: 0, sessionAnswers: [],
   activePearl: null, watermarkText: "Clavis Preview",
   exQs: [], exIdx: 0, exResp: {}, exMarked: {}, exVisited: {},
   exTimer: null, exLeftSec: 0, exName: "", bellChart: null
 };
+
+// ==================== LIGHT / DARK THEME ====================
+function applyTheme(mode) {
+  const html = document.documentElement;
+  const btn = document.getElementById("theme-toggle-btn");
+  if (mode === "light") {
+    html.classList.add("light-mode");
+    html.classList.remove("dark");
+    if (btn) btn.textContent = "Night";
+  } else {
+    html.classList.remove("light-mode");
+    html.classList.add("dark");
+    if (btn) btn.textContent = "Day";
+  }
+  localStorage.setItem("clavis_theme", mode);
+}
+
+function toggleTheme() {
+  const cur = localStorage.getItem("clavis_theme") || "dark";
+  applyTheme(cur === "dark" ? "light" : "dark");
+}
+
+function openImageLightbox(src) {
+  if (!src) return;
+  document.getElementById("img-lightbox-src").src = src;
+  document.getElementById("img-lightbox").classList.remove("hidden");
+}
 
 function escHtml(s) {
   return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -727,7 +908,7 @@ function renderClavisMd(mdText) {
     }
 
     if (raw.startsWith("### ")) {
-      html += `<h4 class="text-sm font-bold text-teal-300 mt-3 mb-1">${fmtInlineMd(raw.slice(4))}</h4>`;
+      html += `<h4 class="text-sm font-bold text-teal-300 mt-4 mb-1.5">${fmtInlineMd(raw.slice(4))}</h4>`;
       i++; continue;
     }
 
@@ -743,7 +924,7 @@ function normalizeBm(bm) {
   return null;
 }
 
-function updateFsrsCard(prev, rating) {
+function updateRevisionCard(prev, rating) {
   const c = prev || { s: 1.0, d: 5.0, reps: 0, lapses: 0, due: 0, err_resolved: true, note: "", bm: null };
   const now = Date.now();
   c.reps += 1;
@@ -763,6 +944,43 @@ function updateFsrsCard(prev, rating) {
   return c;
 }
 
+async function syncProgressSilently() {
+  if (!APP.auth || APP.sampleMode) return;
+  APP.dirtySync = false;
+  try {
+    await fetch('/api/user/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fsrs_updates: APP.fsrs })
+    });
+  } catch {}
+}
+
+function switchExamTrack(trackKey, persistServer = false) {
+  APP.track = TRACK_CONFIG[trackKey] ? trackKey : "NEET_SS:SURGICAL";
+  localStorage.setItem("clavis_track", APP.track);
+  const sel = document.getElementById("header-track-select");
+  if (sel) sel.value = APP.track;
+  const cfg = TRACK_CONFIG[APP.track];
+  document.getElementById("hero-badge").textContent = cfg.badge;
+  document.getElementById("hero-desc").textContent = cfg.desc;
+  document.getElementById("roadmap-heading").textContent = cfg.roadmap;
+  const notice = document.getElementById("track-notice");
+  if (cfg.notice) {
+    notice.textContent = cfg.notice;
+    notice.classList.remove("hidden");
+  } else {
+    notice.classList.add("hidden");
+  }
+  if (persistServer && APP.auth) {
+    const [exam_family, specialty_group] = APP.track.split(":");
+    fetch('/api/user/profile', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dpdp_confirmed: true, exam_family, specialty_group })
+    }).catch(() => {});
+  }
+}
+
 function showTab(name) {
   document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
   const target = document.getElementById('tab-' + name);
@@ -770,24 +988,32 @@ function showTab(name) {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('bg-slate-800', 'text-emerald-400', 'font-semibold'));
   const nb = document.getElementById('nav-' + name);
   if (nb) nb.classList.add('bg-slate-800', 'text-emerald-400', 'font-semibold');
-  if (name === 'pearls' && APP.pearls.length === 0) loadPearls();
+  if ((name === 'pearls' || name === 'notes') && APP.libraryItems.length === 0) loadLibrary();
+  else if (name === 'pearls') renderLibrary('PEARL');
+  else if (name === 'notes') renderLibrary('NOTE');
   if (name === 'cutoffs' && !APP.cutoffs) loadCutoffs();
   if (name === 'journal') renderJournal();
 }
 
 async function initApp() {
+  applyTheme(localStorage.getItem("clavis_theme") || "dark");
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   const res = await fetch('/api/me');
   const data = await res.json();
   APP.auth = data.authenticated;
   APP.user = data.user || null;
-  APP.catalog = data.catalog || { systems: [], total_questions: 0, total_pearls: 0 };
+  APP.catalog = data.catalog || { systems: [], total_questions: 0, image_questions: 0, total_pearls: 0, total_notes: 0 };
   APP.recentBatches = data.recent_batches || [];
   if (data.fsrs_buckets) {
     for (const row of data.fsrs_buckets) {
       try { APP.fsrs[row.system_slug] = JSON.parse(row.fsrs_cards_json || "{}"); } catch {}
     }
   }
+  if (APP.user && APP.user.exam_family && APP.user.specialty_group) {
+    const serverTrack = `${APP.user.exam_family}:${APP.user.specialty_group}`;
+    if (TRACK_CONFIG[serverTrack]) APP.track = serverTrack;
+  }
+  switchExamTrack(APP.track, false);
   renderAuthHeader();
   renderDashboardAndModules();
   await checkSharedChallenge();
@@ -797,12 +1023,12 @@ async function initApp() {
 function renderAuthHeader() {
   const box = document.getElementById('auth-area');
   if (!APP.auth) {
-    box.innerHTML = `<a href="/api/auth/login" class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm">Sign in with Google</a>`;
+    box.innerHTML = `<a href="/api/auth/login" class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm">Sign in</a>`;
     return;
   }
   APP.watermarkText = `${APP.user.alias} · ${APP.user.id.slice(-6)}`;
   box.innerHTML = `
-    <span class="hidden sm:inline text-xs text-slate-300 font-medium">${APP.user.alias}</span>
+    <span class="hidden xl:inline text-xs text-slate-300 font-medium">${APP.user.alias}</span>
     <button onclick="logout()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">Sign Out</button>`;
   if (APP.user.needs_consent) document.getElementById('consent-modal').classList.remove('hidden');
 }
@@ -814,21 +1040,29 @@ async function logout() {
 
 async function saveOnboarding() {
   if (!document.getElementById('ob-dpdp').checked) { alert("Please confirm the 18+ & DPDP consent box."); return; }
+  const trackVal = document.getElementById('ob-track').value;
+  const [exam_family, specialty_group] = trackVal.split(":");
   const r = await fetch('/api/user/profile', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       dpdp_confirmed: true,
+      exam_family, specialty_group,
       target_year: document.getElementById('ob-year').value,
       career_stage: document.getElementById('ob-stage').value,
       whatsapp_optin: document.getElementById('ob-wa').value.trim()
     })
   });
-  if (r.ok) document.getElementById('consent-modal').classList.add('hidden');
+  if (r.ok) {
+    switchExamTrack(trackVal, false);
+    document.getElementById('consent-modal').classList.add('hidden');
+  }
 }
 
 function renderDashboardAndModules() {
   document.getElementById('stat-total-q').textContent = APP.catalog.total_questions;
-  document.getElementById('stat-total-p').textContent = APP.catalog.total_pearls;
+  document.getElementById('stat-total-pn').textContent = `${APP.catalog.total_pearls} / ${APP.catalog.total_notes}`;
+  document.getElementById('stat-total-pn-sub').textContent = `${APP.catalog.total_pearls} Pearls · ${APP.catalog.total_notes} Notes`;
+  document.getElementById('img-q-count').textContent = APP.catalog.image_questions || 0;
 
   let totQ = 0, totC = 0;
   const activeDays = new Set();
@@ -858,10 +1092,10 @@ function renderDashboardAndModules() {
     const solvedCnt = solvedCards.filter(c => c.reps > 0).length;
     const badge = cnt > 0
       ? `<span class="text-xs text-emerald-400 font-semibold">${cnt} Live MCQs${solvedCnt ? ` · ${solvedCnt} practiced` : ''}</span>`
-      : `<span class="text-xs text-slate-500 font-medium">Queued in Factory</span>`;
+      : `<span class="text-xs text-slate-500 font-medium">Generating Automatically</span>`;
     const btn = cnt > 0
       ? `<button onclick="quickSystem('${slug}')" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 font-semibold text-xs transition">Practice Module &rarr;</button>`
-      : `<button disabled class="w-full py-2 rounded-lg bg-slate-950 text-slate-600 font-semibold text-xs border border-slate-800 cursor-not-allowed">Coming in Next Batch</button>`;
+      : `<button disabled class="w-full py-2 rounded-lg bg-slate-950 text-slate-600 font-semibold text-xs border border-slate-800 cursor-not-allowed">Coming Shortly</button>`;
     cardsHtml += `
       <div class="p-4 rounded-xl bg-slate-900 border ${cnt > 0 ? 'border-slate-800 hover:border-emerald-500/40' : 'border-slate-800/60 opacity-75'} transition flex flex-col justify-between gap-3">
         <div>
@@ -903,12 +1137,13 @@ function drillWeakAreas() {
   launchQBankSprint(false, null, weakIds.slice(0, 20));
 }
 
-// ==================== TUTOR RUNNER (v1.2: DOTS + FULL COLOR FILL + TOP NEXT + TOAST) ====================
+// ==================== TUTOR RUNNER ====================
 async function launchQBankSprint(isSample, customId = null, explicitQids = null) {
   APP.sampleMode = isSample;
   APP.autoReveal60 = document.getElementById('opt-autoreveal').checked;
   APP.coverOptions = document.getElementById('opt-cover').checked;
   APP.timedTestMode = document.getElementById('opt-timed-test').checked;
+  const imgOnly = document.getElementById('opt-image-only').checked ? "1" : "0";
 
   let endpoint = isSample
     ? '/api/sample'
@@ -916,17 +1151,21 @@ async function launchQBankSprint(isSample, customId = null, explicitQids = null)
       ? `/api/questions?qids=${encodeURIComponent(explicitQids.join(","))}`
       : customId
         ? `/api/questions?custom_id=${encodeURIComponent(customId)}`
-        : `/api/questions?system=${encodeURIComponent(document.getElementById('qb-system').value)}&tier=${encodeURIComponent(document.getElementById('qb-tier').value)}&limit=${document.getElementById('qb-limit').value}`;
+        : `/api/questions?system=${encodeURIComponent(document.getElementById('qb-system').value)}&tier=${encodeURIComponent(document.getElementById('qb-tier').value)}&image_only=${imgOnly}&limit=${document.getElementById('qb-limit').value}`;
 
   const r = await fetch(endpoint);
   const d = await r.json();
   if (!r.ok) { alert(d.error || "Sign in with Google (100% Free) to unlock full modules."); return; }
-  if (!d.questions || !d.questions.length) { alert("No questions matched this filter yet."); return; }
+  if (!d.questions || !d.questions.length) {
+    alert(imgOnly === "1" ? "Image-based clinical questions are currently being queued. Uncheck Image-Based QBank Only to practice text vignettes now." : "No questions matched this filter yet.");
+    return;
+  }
 
   APP.qs = d.questions;
   APP.idx = 0;
   APP.dotStates = new Array(APP.qs.length).fill(null);
   APP.streak = 0;
+  APP.dirtySync = false;
   APP.sessionAnswers = [];
   APP.sessionStart = Date.now();
   if (d.watermark) APP.watermarkText = d.watermark;
@@ -948,10 +1187,10 @@ function renderProgressDots() {
     const st = APP.dotStates[i];
     let cls = "border-slate-700 bg-slate-950 text-slate-500";
     if (st === "correct") cls = "border-emerald-400 bg-emerald-500 text-slate-950";
-    else if (st === "wrong") cls = "border-rose-400 bg-rose-500 text-white";
+    else if (st === "wrong") cls = "keep-white border-rose-400 bg-rose-500 text-white";
     else if (st === "timeout") cls = "border-amber-400 bg-amber-500 text-slate-950";
-    else if (i === APP.idx) cls = "border-white bg-slate-700 text-white ring-2 ring-white/60";
-    const curRing = (i === APP.idx && st !== null) ? "ring-2 ring-white/80" : "";
+    else if (i === APP.idx) cls = "border-emerald-400 bg-slate-700 text-white ring-2 ring-emerald-400/70";
+    const curRing = (i === APP.idx && st !== null) ? "ring-2 ring-emerald-300" : "";
     return `<span title="Question ${i + 1}" class="w-6 h-6 rounded-full border text-[10px] font-extrabold flex items-center justify-center transition ${cls} ${curRing}">${i + 1}</span>`;
   }).join("");
 }
@@ -960,10 +1199,10 @@ function showStreakToast(streak) {
   if (APP.timedTestMode) return;
   const msgs = {
     3: "3 in a row! Sharp clinical recall.",
-    5: "5-question streak! Strong surgical momentum.",
+    5: "5-question streak! Strong momentum.",
     10: "10 straight! Top-rank accuracy zone.",
     15: "15 in a row! Unstoppable clinical flow.",
-    20: "20 straight! Complete surgical mastery."
+    20: "20 straight! Complete mastery."
   };
   const msg = msgs[streak];
   if (!msg) return;
@@ -1006,6 +1245,7 @@ function setBookmarkTier(tier) {
   const cur = normalizeBm(APP.fsrs[q.system_slug][q.id].bm);
   APP.fsrs[q.system_slug][q.id].bm = (cur === tier) ? null : tier;
   updateBookmarkUI();
+  syncProgressSilently(); // Persist bookmark immediately!
 }
 
 function renderTutorQuestion() {
@@ -1018,10 +1258,21 @@ function renderTutorQuestion() {
   updateBookmarkUI();
 
   document.getElementById('qb-progress-lbl').textContent = `Q ${APP.idx + 1} / ${APP.qs.length}`;
-  document.getElementById('qb-tier-badge').textContent = q.pyq_tag || q.yield_tier;
+  document.getElementById('qb-tier-badge').textContent = q.pyq_tag || q.yield_tier.replace(/_/g, ' ');
   document.getElementById('qb-subtopic').textContent = `${SYSTEM_LABELS[q.system_slug] || q.system_slug} · ${q.subtopic}`;
   document.getElementById('qb-source-origin').textContent = q.source_origin.replace(/_/g, ' ');
   document.getElementById('qb-stem').textContent = q.stem;
+
+  // Render Image-Based Question visual if present
+  const imgWrap = document.getElementById('qb-img-wrap');
+  if (q.image_url) {
+    document.getElementById('qb-img').src = q.image_url;
+    document.getElementById('qb-img-attr').textContent = `${q.image_license || 'Open Educational License'} ${q.image_attribution ? '· ' + q.image_attribution : ''}`;
+    imgWrap.classList.remove('hidden');
+  } else {
+    imgWrap.classList.add('hidden');
+  }
+
   document.getElementById('qb-explanation').classList.add('hidden');
   document.getElementById('btn-submit-q').classList.toggle('hidden', !APP.timedTestMode);
   document.getElementById('btn-next-q-top').classList.add('hidden');
@@ -1093,23 +1344,13 @@ function updatePaceRing() {
     const s = String(APP.qSec % 60).padStart(2, '0');
     pill.textContent = `${m}:${s}`;
     bar.style.width = `${pctWidth}%`;
-    if (APP.qSec <= 30) {
-      bar.className = "pace-bar-fill h-full bg-emerald-500";
-      pill.className = "px-2.5 py-1 rounded-full font-mono font-bold border bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-    } else if (APP.qSec <= 45) {
-      bar.className = "pace-bar-fill h-full bg-amber-500";
-      pill.className = "px-2.5 py-1 rounded-full font-mono font-bold border bg-amber-500/15 text-amber-300 border-amber-500/30";
-    } else {
-      bar.className = "pace-bar-fill h-full bg-rose-500";
-      pill.className = "px-2.5 py-1 rounded-full font-mono font-bold border bg-rose-500/15 text-rose-300 border-rose-500/30";
-    }
   }
 }
 
 function setConfidence(isSure) {
   APP.sure = isSure;
-  document.getElementById('btn-sure').className = isSure ? "px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold" : "px-3 py-1 rounded-lg bg-slate-800 text-slate-300";
-  document.getElementById('btn-guess').className = !isSure ? "px-3 py-1 rounded-lg bg-amber-600 text-white font-semibold" : "px-3 py-1 rounded-lg bg-slate-800 text-slate-300";
+  document.getElementById('btn-sure').className = isSure ? "keep-white px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold" : "px-3 py-1 rounded-lg bg-slate-800 text-slate-300";
+  document.getElementById('btn-guess').className = !isSure ? "keep-white px-3 py-1 rounded-lg bg-amber-600 text-white font-semibold" : "px-3 py-1 rounded-lg bg-slate-800 text-slate-300";
 }
 
 function selectOpt(key) {
@@ -1117,9 +1358,7 @@ function selectOpt(key) {
   document.querySelectorAll('#qb-options > div').forEach(d => d.classList.remove('border-emerald-500', 'bg-emerald-500/10'));
   APP.selKey = key;
   document.getElementById('opt-row-' + key).classList.add('border-emerald-500', 'bg-emerald-500/10');
-  if (!APP.timedTestMode) {
-    submitTutorAnswer(false);
-  }
+  if (!APP.timedTestMode) submitTutorAnswer(false);
 }
 
 function toggleStrike(key) {
@@ -1139,9 +1378,10 @@ async function submitTutorAnswer(timedOut = false) {
 
   const r = await fetch('/api/grade', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ qid: q.id, selected_key: APP.selKey, sure: APP.sure, timed_out: timedOut, sample: APP.sampleMode })
+    body: JSON.stringify({ qid: q.id, selected_key: APP.selKey, sure: APP.sure, timed_out: timedOut })
   });
   const g = await r.json();
+  if (!r.ok) { alert(g.error || "Unable to grade question."); return; }
 
   if (g.is_correct) {
     APP.streak += 1;
@@ -1164,7 +1404,8 @@ async function submitTutorAnswer(timedOut = false) {
   const sys = q.system_slug;
   if (!APP.fsrs[sys]) APP.fsrs[sys] = {};
   const rating = !g.is_correct ? 1 : (!APP.sure ? 2 : (APP.qSec <= 25 ? 4 : 3));
-  APP.fsrs[sys][q.id] = updateFsrsCard(APP.fsrs[sys][q.id], rating);
+  APP.fsrs[sys][q.id] = updateRevisionCard(APP.fsrs[sys][q.id], rating);
+  APP.dirtySync = true;
 
   APP.sessionAnswers.push({
     qid: q.id, sys, sel: APP.selKey, correct: g.is_correct,
@@ -1176,7 +1417,7 @@ async function submitTutorAnswer(timedOut = false) {
     return;
   }
 
-  // FULL-CARD GREEN / RED OPTION FILL
+  // Full-card green/red fill (compatible with both Dark and Light Mode)
   for (const k of ["A", "B", "C", "D"]) {
     const row = document.getElementById('opt-row-' + k);
     const badge = document.getElementById('opt-badge-' + k);
@@ -1186,13 +1427,13 @@ async function submitTutorAnswer(timedOut = false) {
     if (pct && g.option_pcts) pct.textContent = `${g.option_pcts[k]}%`;
 
     if (k === g.correct_key) {
-      row.className = "flex items-center justify-between gap-3 p-3.5 rounded-xl border-2 border-emerald-400 bg-emerald-600/35 text-white transition shadow-md";
-      if (badge) badge.className = "w-7 h-7 rounded-lg bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center shrink-0";
-      if (txt) txt.className = "text-sm text-white font-semibold";
+      row.className = "opt-correct-card flex items-center justify-between gap-3 p-3.5 rounded-xl transition shadow-md";
+      if (badge) badge.className = "w-7 h-7 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs flex items-center justify-center shrink-0";
+      if (txt) txt.className = "text-sm font-semibold";
     } else if (k === APP.selKey && !g.is_correct) {
-      row.className = "flex items-center justify-between gap-3 p-3.5 rounded-xl border-2 border-rose-400 bg-rose-600/35 text-white transition shadow-md";
-      if (badge) badge.className = "w-7 h-7 rounded-lg bg-rose-500 text-white font-black text-xs flex items-center justify-center shrink-0";
-      if (txt) txt.className = "text-sm text-white font-semibold";
+      row.className = "opt-wrong-card flex items-center justify-between gap-3 p-3.5 rounded-xl transition shadow-md";
+      if (badge) badge.className = "keep-white w-7 h-7 rounded-lg bg-rose-600 text-white font-black text-xs flex items-center justify-center shrink-0";
+      if (txt) txt.className = "text-sm font-semibold";
     } else {
       row.className = "flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-800 bg-slate-950/60 opacity-55 transition";
       if (badge) badge.className = "w-7 h-7 rounded-lg bg-slate-800 text-slate-400 font-bold text-xs flex items-center justify-center shrink-0";
@@ -1202,7 +1443,7 @@ async function submitTutorAnswer(timedOut = false) {
 
   document.getElementById('exp-peer-legend').textContent = g.pct_source === "live"
     ? `Option breakdown: Live cohort (${g.total_attempts} attempts).`
-    : `Option breakdown: Estimated difficulty baseline (automatically switches to live cohort stats after 30 attempts).`;
+    : `Option breakdown: Estimated difficulty baseline (automatically switches to live cohort data after 30 attempts).`;
 
   const vBox = document.getElementById('exp-verdict-box');
   if (timedOut) {
@@ -1212,14 +1453,14 @@ async function submitTutorAnswer(timedOut = false) {
     vBox.className = "p-4 rounded-xl border bg-emerald-950/50 border-emerald-500/40 text-emerald-100 text-sm";
     vBox.innerHTML = `<strong class="text-emerald-300">Correct (${g.correct_key}) · +4 Marks</strong><p class="mt-1">${escHtml(g.verdict_1line)}</p>`;
   } else {
-    const hyperNote = APP.sure ? " · Hypercorrection Priority!" : "";
+    const hiConfNote = APP.sure ? " · High-Confidence Miss (Review First)" : "";
     vBox.className = "p-4 rounded-xl border bg-rose-950/50 border-rose-500/40 text-rose-100 text-sm";
-    vBox.innerHTML = `<strong class="text-rose-300">Incorrect (Correct: ${g.correct_key}) · -1 Mark${hyperNote}</strong><p class="mt-1">${escHtml(g.verdict_1line)}</p>`;
+    vBox.innerHTML = `<strong class="text-rose-300">Incorrect (Correct: ${g.correct_key}) · -1 Mark${hiConfNote}</strong><p class="mt-1">${escHtml(g.verdict_1line)}</p>`;
   }
 
   document.getElementById('exp-pivot').textContent = g.pivot_clue;
   document.getElementById('exp-miss-box').classList.toggle('hidden', g.is_correct);
-  document.querySelectorAll('.miss-btn').forEach(b => b.classList.remove('bg-rose-600'));
+  document.querySelectorAll('.miss-btn').forEach(b => b.classList.remove('bg-rose-600', 'keep-white'));
 
   document.getElementById('exp-flips').innerHTML = Object.entries(g.distractor_flips || {}).map(([k, txt]) =>
     `<li><strong class="text-emerald-400">Option ${k}:</strong> ${escHtml(txt)}</li>`
@@ -1259,15 +1500,14 @@ async function submitTutorAnswer(timedOut = false) {
   const topNext = document.getElementById('btn-next-q-top');
   topNext.textContent = nextLabel;
   topNext.classList.remove('hidden');
-
   document.getElementById('qb-explanation').classList.remove('hidden');
 }
 
 function tagMissCause(cause, btnEl) {
   const last = APP.sessionAnswers[APP.sessionAnswers.length - 1];
   if (last) last.miss_cause = cause;
-  document.querySelectorAll('.miss-btn').forEach(b => b.classList.remove('bg-rose-600'));
-  if (btnEl) btnEl.classList.add('bg-rose-600');
+  document.querySelectorAll('.miss-btn').forEach(b => b.classList.remove('bg-rose-600', 'keep-white'));
+  if (btnEl) btnEl.classList.add('bg-rose-600', 'keep-white');
 }
 
 function savePersonalNote() {
@@ -1276,7 +1516,8 @@ function savePersonalNote() {
   if (!APP.fsrs[q.system_slug]) APP.fsrs[q.system_slug] = {};
   if (!APP.fsrs[q.system_slug][q.id]) APP.fsrs[q.system_slug][q.id] = { s: 1, d: 5, reps: 1, lapses: 0, due: Date.now(), err_resolved: true, note: "", bm: null };
   APP.fsrs[q.system_slug][q.id].note = note;
-  alert("1-line note saved to your Error Journal.");
+  syncProgressSilently();
+  alert("Personal takeaway saved to your Error Journal.");
 }
 
 function openLinkedPearlDrawer() {
@@ -1307,10 +1548,11 @@ async function finishSprintAndAnalyze(mode, refId) {
   const rawScore = (correct * 4) - wrong;
   const accPct = Math.round((correct / total) * 100);
   const avgSec = Math.round(APP.sessionAnswers.reduce((s, a) => s + (a.sec || 0), 0) / total);
-  const hyperMiss = APP.sessionAnswers.filter(a => !a.correct && a.sure && a.sel).length;
+  const highConfMiss = APP.sessionAnswers.filter(a => !a.correct && a.sure && a.sel).length;
   const elapsed = Math.max(1, Math.round((Date.now() - APP.sessionStart) / 1000));
 
   if (APP.auth && !APP.sampleMode) {
+    APP.dirtySync = false;
     await fetch('/api/session/batch', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1331,35 +1573,92 @@ async function finishSprintAndAnalyze(mode, refId) {
 
   const betterThan = Math.min(99, Math.max(5, Math.round(100 / (1 + Math.exp(-(accPct - 58) / 12)))));
   const zone = accPct >= 80 ? "Strong Exam-Ready Zone" : (accPct >= 65 ? "Competitive Zone" : "Building Foundation Zone");
-  document.getElementById('sum-standing').textContent = `At ${accPct}% accuracy, you outperformed ~${betterThan}% of typical practice sprints (${zone}).`;
+  document.getElementById('sum-shaded-pill').textContent = `Better than ${betterThan}%`;
+  document.getElementById('sum-standing').textContent = `Shaded area (${betterThan}%): You performed better than ~${betterThan}% of practice attempts (${zone}).`;
 
   const tips = [];
-  if (avgSec > 55) tips.push(`<li><strong>Pacing:</strong> Averaging ${avgSec}s/Q risks running short on NBEMS 50-min sections. Practice with the 60s Auto-Reveal bar enabled.</li>`);
+  if (avgSec > 55) tips.push(`<li><strong>Pacing:</strong> Averaging ${avgSec}s/Q risks time pressure in 50-minute exam sections. Keep the 60s Auto-Reveal bar active.</li>`);
   else tips.push(`<li><strong>Pacing:</strong> Solid speed (${avgSec}s/Q), leaving ~${Math.max(0, 60 - avgSec)}s buffer per question to catch stem traps.</li>`);
 
-  if (wrong >= Math.ceil(total * 0.25)) tips.push(`<li><strong>Negative-Marking Control:</strong> ${wrong} wrong answers cost ${wrong} penalty marks (plus ${wrong * 4} missed points). Skip pure guesses when under 50% confidence.</li>`);
-  if (hyperMiss > 0) tips.push(`<li><strong>Hypercorrection Priority:</strong> You missed ${hyperMiss} question(s) you marked <em>Sure</em>. These are queued first in your FSRS Error Journal.</li>`);
-  if (accPct >= 80 && wrong <= 1) tips.push(`<li><strong>Next Challenge:</strong> Strong mastery on this block. Filter by <strong>Tier 3 (Beyond Big-3 Guidelines)</strong> or take a timed NBEMS mock next.</li>`);
-  if (!APP.auth) tips.push(`<li class="text-emerald-400 font-semibold"><a href="/api/auth/login" class="underline">Sign in with Google (100% Free)</a> to save this session, sync 3-tier bookmarks, and unlock the full bank.</li>`);
+  if (wrong >= Math.ceil(total * 0.25)) tips.push(`<li><strong>Negative-Marking Control:</strong> ${wrong} wrong answers cost ${wrong} penalty marks. Skip pure guesses when below 50% confidence.</li>`);
+  if (highConfMiss > 0) tips.push(`<li><strong>High-Confidence Misses:</strong> You missed ${highConfMiss} question(s) you marked <em>Sure</em>. These are placed at the top of your Smart Revision Journal.</li>`);
+  if (accPct >= 80 && wrong <= 1) tips.push(`<li><strong>Next Challenge:</strong> Strong mastery on this block. Filter by <strong>Tier 3 (Deep Guidelines &amp; Trials)</strong> or try a timed Exam Simulator mock next.</li>`);
+  if (!APP.auth) tips.push(`<li class="text-emerald-400 font-semibold"><a href="/api/auth/login" class="underline">Sign in with Google (100% Free)</a> to save progress, bookmarks, and revision scheduling.</li>`);
 
   document.getElementById('sum-insights').innerHTML = tips.join("");
-  drawAccuracyCurve(accPct);
+  drawShadedBellCurve(betterThan);
 }
 
-function drawAccuracyCurve(userAcc) {
+// SMOOTH SHADED GAUSSIAN BELL CURVE (Shades exact 0% to X% area under the curve!)
+function drawShadedBellCurve(betterThanPct) {
   const ctx = document.getElementById('bellChart');
   if (APP.bellChart) APP.bellChart.destroy();
-  const labels = ['10%', '25%', '40%', '55%', '70%', '85%', '95%'];
-  const vals = [3, 8, 17, 28, 24, 14, 6];
-  const userBucket = Math.min(6, Math.max(0, Math.round((userAcc - 10) / 14)));
-  const ptColors = labels.map((_, idx) => idx === userBucket ? '#10b981' : '#334155');
+  const pct = Math.min(99, Math.max(1, Math.round(betterThanPct)));
+  const xs = Array.from({ length: 101 }, (_, i) => i);
+  const ys = xs.map(x => {
+    const z = (x - 50) / 16.5;
+    return Number(Math.exp(-0.5 * z * z).toFixed(4));
+  });
+  const shadedData = xs.map((x, i) => (x <= pct ? ys[i] : null));
+  const pinData = xs.map((x, i) => (x === pct ? ys[i] : null));
+
   APP.bellChart = new Chart(ctx, {
-    type: 'bar',
+    type: 'line',
     data: {
-      labels,
-      datasets: [{ label: 'Practice Accuracy Distribution', data: vals, backgroundColor: ptColors, borderRadius: 6 }]
+      labels: xs,
+      datasets: [
+        {
+          label: `Outperformed (${pct}%)`,
+          data: shadedData,
+          fill: 'origin',
+          backgroundColor: 'rgba(16, 185, 129, 0.36)',
+          borderColor: '#10b981',
+          borderWidth: 2.5,
+          pointRadius: 0,
+          tension: 0.35
+        },
+        {
+          label: 'Distribution Curve',
+          data: ys,
+          fill: false,
+          borderColor: '#64748b',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0.35
+        },
+        {
+          label: 'Your Position',
+          data: pinData,
+          fill: false,
+          showLine: false,
+          pointRadius: 6,
+          pointBackgroundColor: '#10b981',
+          pointBorderColor: '#ffffff',
+          pointBorderWidth: 2
+        }
+      ]
     },
-    options: { plugins: { legend: { display: false } }, scales: { y: { display: false }, x: { ticks: { color: '#94a3b8', font: { size: 10 } } } } }
+    options: {
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: {
+        y: { display: false, min: 0, max: 1.12 },
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: '#94a3b8',
+            font: { size: 10 },
+            maxRotation: 0,
+            autoSkip: false,
+            callback: function(val) {
+              if (val === 15) return 'Building';
+              if (val === 50) return 'Average (50%)';
+              if (val === 85) return 'Exam-Ready';
+              return '';
+            }
+          }
+        }
+      }
+    }
   });
 }
 
@@ -1371,8 +1670,9 @@ function reattemptHideAnswers() {
   renderTutorQuestion();
 }
 
-function exitRunner() {
+async function exitRunner() {
   clearInterval(APP.qTimer);
+  if (APP.dirtySync) await syncProgressSilently(); // Never lose mid-sprint answers or bookmarks!
   document.getElementById('qbank-runner').classList.add('hidden');
   document.getElementById('qbank-summary').classList.add('hidden');
   document.getElementById('qbank-setup').classList.remove('hidden');
@@ -1381,7 +1681,7 @@ function exitRunner() {
 
 // ==================== STRICT NBEMS EXAM SIMULATOR ====================
 async function startStrictExam(name, limit, seconds) {
-  if (!APP.auth) { alert("Sign in with Google (100% Free) to take timed NBEMS simulated exams."); return; }
+  if (!APP.auth) { alert("Sign in with Google (100% Free) to take timed simulated exams."); return; }
   const r = await fetch(`/api/questions?system=ALL&limit=${limit}`);
   const d = await r.json();
   if (!r.ok || !d.questions?.length) { alert(d.error || "Unable to load exam."); return; }
@@ -1462,32 +1762,94 @@ async function submitStrictExam() {
   await finishSprintAndAnalyze("STRICT_GT", APP.exName);
 }
 
-// ==================== NOTES & PEARLS ====================
-async function loadPearls() {
+// ==================== SEPARATE TOPIC-WISE PEARLS & COMPREHENSIVE NOTES ====================
+async function loadLibrary() {
   const r = await fetch('/api/pearls');
   const d = await r.json();
-  APP.pearls = d.pearls || [];
-  renderPearls();
+  APP.libraryItems = d.items || d.pearls || [];
+  renderLibrary('PEARL');
+  renderLibrary('NOTE');
 }
 
-function renderPearls() {
-  const q = (document.getElementById('pearl-search').value || "").toLowerCase();
-  const list = APP.pearls.filter(p => (p.title + " " + p.summary_md).toLowerCase().includes(q));
-  document.getElementById('pearls-list').innerHTML = list.map(p => `
-    <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3 flex flex-col justify-between">
-      <div class="space-y-3">
-        <div class="flex items-center justify-between text-xs">
-          <span class="px-2 py-0.5 rounded bg-teal-500/15 text-teal-300 font-semibold">${escHtml(p.pearl_type)}</span>
-          <span class="text-slate-400">${escHtml(SYSTEM_LABELS[p.system_slug] || p.system_slug)}</span>
-        </div>
-        <h3 class="font-bold text-white text-base">${escHtml(p.title)}</h3>
-        <div class="clv-md text-xs text-slate-300 leading-relaxed bg-slate-950 rounded-xl p-3.5 border border-slate-800">${renderClavisMd(p.summary_md)}</div>
+function setLibSystem(kind, sys) {
+  APP.libState[kind].sys = sys;
+  APP.libState[kind].activeId = null;
+  renderLibrary(kind);
+}
+
+function selectLibTopic(kind, itemId) {
+  APP.libState[kind].activeId = itemId;
+  renderLibrary(kind);
+}
+
+function renderLibrary(kind) {
+  const isPearl = (kind === 'PEARL');
+  const pfx = isPearl ? 'pearl' : 'note';
+  const state = APP.libState[kind];
+  const searchVal = (document.getElementById(`${pfx}-search`)?.value || "").toLowerCase();
+
+  const kindItems = APP.libraryItems.filter(it => (it.content_kind || "PEARL").toUpperCase() === kind);
+  // Count per system
+  const sysCounts = {};
+  for (const it of kindItems) sysCounts[it.system_slug] = (sysCounts[it.system_slug] || 0) + 1;
+
+  // Render System Filter Chips
+  const chipsEl = document.getElementById(`${pfx}-sys-chips`);
+  let chipsHtml = `<button onclick="setLibSystem('${kind}','ALL')" class="px-2.5 py-1 rounded-lg border transition ${state.sys === 'ALL' ? 'keep-white bg-emerald-600 border-emerald-500 text-white font-bold' : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-emerald-500'}">All (${kindItems.length})</button>`;
+  for (const [slug, lbl] of Object.entries(SYSTEM_LABELS)) {
+    if (!sysCounts[slug]) continue;
+    const active = state.sys === slug;
+    chipsHtml += `<button onclick="setLibSystem('${kind}','${slug}')" class="px-2.5 py-1 rounded-lg border transition ${active ? 'keep-white bg-emerald-600 border-emerald-500 text-white font-bold' : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-emerald-500'}">${lbl} (${sysCounts[slug]})</button>`;
+  }
+  chipsEl.innerHTML = chipsHtml;
+
+  // Filter list by system + search text
+  const filtered = kindItems.filter(it =>
+    (state.sys === "ALL" || it.system_slug === state.sys) &&
+    (it.title + " " + it.summary_md).toLowerCase().includes(searchVal)
+  );
+
+  const listEl = document.getElementById(`${pfx}-topic-list`);
+  const readerEl = document.getElementById(`${pfx}-reader`);
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<div class="p-3 text-xs text-slate-400">No ${isPearl ? 'pearls' : 'comprehensive notes'} matched this filter yet.</div>`;
+    readerEl.innerHTML = `<div class="text-sm text-slate-400">Select another system or check back shortly as our automated verified factory publishes new ${isPearl ? 'pearls' : 'comprehensive notes'}.</div>`;
+    return;
+  }
+
+  if (!state.activeId || !filtered.some(x => x.id === state.activeId)) {
+    state.activeId = filtered[0].id;
+  }
+
+  listEl.innerHTML = filtered.map(it => {
+    const active = it.id === state.activeId;
+    return `
+      <button onclick="selectLibTopic('${kind}','${it.id}')" class="w-full text-left p-2.5 rounded-xl border transition ${active ? 'bg-emerald-500/15 border-emerald-500/60 text-white font-bold' : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'}">
+        <div class="text-[10px] text-emerald-400 font-semibold">${escHtml(SYSTEM_LABELS[it.system_slug] || it.system_slug)}</div>
+        <div class="text-xs mt-0.5 leading-snug">${escHtml(it.title)}</div>
+      </button>`;
+  }).join("");
+
+  const cur = filtered.find(x => x.id === state.activeId) || filtered[0];
+  readerEl.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+      <div>
+        <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded ${isPearl ? 'bg-amber-500/15 text-amber-300' : 'bg-teal-500/15 text-teal-300'}">${isPearl ? 'High-Yield Pearl' : 'Comprehensive Note'}</span>
+        <span class="text-xs text-slate-400 ml-2">${escHtml(SYSTEM_LABELS[cur.system_slug] || cur.system_slug)}</span>
+        <h3 class="text-lg md:text-xl font-extrabold text-white mt-2">${escHtml(cur.title)}</h3>
       </div>
-      <div class="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-        <div class="text-[11px] text-emerald-300">${Object.entries(p.big3_citations || {}).map(([k, v]) => `<div><strong>${escHtml(k.replace(/_/g, ' '))}:</strong> ${escHtml(v)}</div>`).join("")}</div>
-        <button onclick="quickSystem('${p.system_slug}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-xs font-semibold text-emerald-300 transition">Practice Topic MCQs &rarr;</button>
-      </div>
-    </div>`).join("") + (!APP.auth ? `<div class="rounded-2xl bg-emerald-950/30 border border-emerald-500/30 p-5 flex items-center justify-between"><span class="text-sm text-emerald-200">Sign in with Google (100% Free) to unlock all Clavis Notes &amp; Pearls.</span><a href="/api/auth/login" class="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs">Sign In</a></div>` : "");
+      <button onclick="quickSystem('${cur.system_slug}')" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shrink-0">
+        Practice MCQs on This System &rarr;
+      </button>
+    </div>
+    <div class="clv-md text-sm text-slate-200 leading-relaxed">${renderClavisMd(cur.summary_md)}</div>
+    <div class="pt-3 border-t border-slate-800 text-xs text-emerald-300 space-y-1">
+      <div class="font-bold uppercase text-[11px] text-slate-400">Verified Textbook &amp; Guideline References</div>
+      ${Object.entries(cur.big3_citations || {}).map(([k, v]) => `<div><strong>${escHtml(k.replace(/_/g, ' '))}:</strong> ${escHtml(v)}</div>`).join("")}
+    </div>
+    ${!APP.auth ? `<div class="rounded-xl bg-emerald-950/30 border border-emerald-500/30 p-4 flex items-center justify-between"><span class="text-xs text-emerald-200">Sign in with Google (100% Free) to unlock all Pearls and Comprehensive Notes.</span><a href="/api/auth/login" class="px-4 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs">Sign In</a></div>` : ''}
+  `;
 }
 
 // ==================== CUTOFFS, CUSTOM SHARE & JOURNAL ====================
@@ -1544,7 +1906,7 @@ function renderCutoffs() {
 
 async function openCustomShareModal() {
   if (!APP.auth) { alert("Sign in with Google (100% Free) to create shareable custom challenges."); return; }
-  const title = prompt("Name your shareable custom module:", "NEET SS Trauma & GI Sprint");
+  const title = prompt("Name your shareable custom module:", "High-Yield Surgical Sprint");
   if (!title) return;
   const r = await fetch('/api/questions?system=ALL&limit=10');
   const d = await r.json();
@@ -1554,7 +1916,7 @@ async function openCustomShareModal() {
     body: JSON.stringify({ title, qids, creator_accuracy: 80 })
   });
   const cd = await cr.json();
-  if (cd.share_url) prompt("Share this zero-leak challenge link:", cd.share_url);
+  if (cd.share_url) prompt("Share this challenge link:", cd.share_url);
 }
 
 async function checkSharedChallenge() {
@@ -1577,15 +1939,15 @@ function launchSharedChallenge() {
 
 function setJournalFilter(flt, btnEl) {
   APP.journalFilter = flt;
-  document.querySelectorAll('.jflt-btn').forEach(b => b.classList.remove('bg-emerald-600', 'text-white', 'font-semibold'));
-  if (btnEl) btnEl.classList.add('bg-emerald-600', 'text-white', 'font-semibold');
+  document.querySelectorAll('.jflt-btn').forEach(b => b.classList.remove('bg-emerald-600', 'text-white', 'font-semibold', 'keep-white'));
+  if (btnEl) btnEl.classList.add('bg-emerald-600', 'text-white', 'font-semibold', 'keep-white');
   renderJournal();
 }
 
 function renderJournal() {
   const box = document.getElementById('journal-list');
   if (!APP.auth) {
-    box.innerHTML = `<div class="p-4 rounded-xl bg-slate-950 border border-slate-800 text-slate-300">Sign in with Google to view your FSRS Error Journal, personal takeaways, and 3-tier bookmarks.</div>`;
+    box.innerHTML = `<div class="p-4 rounded-xl bg-slate-950 border border-slate-800 text-slate-300">Sign in with Google to view your Smart Revision Journal, personal takeaways, and 3-tier bookmarks.</div>`;
     return;
   }
   const items = [];
@@ -1612,7 +1974,7 @@ function renderJournal() {
       <div>
         <div class="text-xs font-bold text-emerald-400">${escHtml(it.qid)} · ${escHtml(SYSTEM_LABELS[it.sys] || it.sys)}</div>
         <div class="text-xs text-slate-300 mt-1">${escHtml(it.note || "No personal note yet")}</div>
-        <div class="text-[11px] text-slate-500 mt-1">Lapses: ${it.lapses} · Next FSRS Review: ${new Date(it.due).toLocaleDateString()}</div>
+        <div class="text-[11px] text-slate-500 mt-1">Misses: ${it.lapses} · Next Scheduled Review: ${new Date(it.due).toLocaleDateString()}</div>
       </div>
       <div class="flex items-center gap-2 text-xs">
         ${!it.err_resolved ? `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">Needs Review</span>` : `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Resolved</span>`}
@@ -1630,7 +1992,7 @@ async function submitReport() {
     body: JSON.stringify({ qid: q.id, reason: document.getElementById('rep-reason').value, comment: document.getElementById('rep-comment').value })
   });
   document.getElementById('report-modal').classList.add('hidden');
-  alert(r.ok ? "Report logged! Clavis Editorial Team reviews flags within 48 hours." : "Sign in to submit an error report.");
+  alert(r.ok ? "Report logged! Our Editorial Team reviews flags within 48 hours." : "Sign in to submit an error report.");
 }
 
 async function exportDPDPData() {
