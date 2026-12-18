@@ -367,7 +367,8 @@ Return ONLY valid JSON: {{"note_accurate": true, "error_note": ""}}"""
                 au, judge_meta = call_llm_json(audit_prompt, temp=0.1, avoid_families=[author_meta["family"]], avoid_keys=[author_meta["key"]], prefer_groq=True)
                 models_str = f"{author_meta['key']}+{judge_meta['key']}"
 
-                if bool(au.get("note_accurate", False)) and len(md.split()) >= 350:
+                word_cnt = len(md.split())
+                if bool(au.get("note_accurate", False)) and word_cnt >= 900:
                     clean_refs = sanitize_big3_refs(draft.get("big3_citations") or {}, ch.get("big3_snippets") or [])
                     title = clean_note_title(draft.get("title") or title_seed)
                     turso_exec([
@@ -380,10 +381,13 @@ Return ONLY valid JSON: {{"note_accurate": true, "error_note": ""}}"""
                     ])
                     pearls_catalog.append({"id": pid, "system_slug": slug, "title": title, "content_kind": "NOTE"})
                     pub_n += 1
-                    print(f"  [PUBLISHED BOOK CHAPTER] {pid} ({len(md.split())} words, pass {repair_pass+1}) via {models_str}")
+                    print(f"  [PUBLISHED BOOK CHAPTER] {pid} ({word_cnt} words, pass {repair_pass+1}) via {models_str}")
                     break
 
-                err = str(au.get("error_note", "Incomplete or inaccurate"))
+                err = str(au.get("error_note") or "").strip()
+                if word_cnt < 900:
+                    err = (err + f" Chapter is too brief ({word_cnt} words). Expand exhaustively to 1,200-2,200 words with full tables and clinical rules.").strip()
+                err = err or "Incomplete or inaccurate"
                 if repair_pass == 0 and not time_budget_exceeded():
                     print(f"  [REPAIRING CHAPTER] {qk}: {err[:120]}")
                     repair_prompt = f"""Fix EVERY issue flagged by the surgical board auditor in your chapter on "{title_seed}".
