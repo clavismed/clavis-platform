@@ -130,11 +130,20 @@ def load_turso_state():
 
 def extract_json_obj(text):
     t = re.sub(r"\s*```$", "", re.sub(r"^```(?:json)?\s*", "", (text or "").strip()))
-    try: return json.loads(t)
+    parsed = None
+    try:
+        parsed = json.loads(t)
     except Exception:
         s, e = t.find("{"), t.rfind("}")
-        if s >= 0 and e > s: return json.loads(t[s:e + 1])
-        raise
+        if s >= 0 and e > s:
+            parsed = json.loads(t[s:e + 1])
+        else:
+            raise
+    if isinstance(parsed, list):
+        if len(parsed) == 1 and isinstance(parsed[0], dict) and "queue_key" not in parsed[0]:
+            return parsed[0]
+        return {"items": parsed, "results": parsed, "audits": parsed}
+    return parsed
 
 def record_fail(mkey, reason, limit=3):
     with STATE_LOCK:
